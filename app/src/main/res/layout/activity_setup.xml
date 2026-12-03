@@ -13,24 +13,24 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Quiz Assistant — Faz 1"
+            android:text="Quiz Assistant — Faz 2 (Plan A VPN)"
             android:textColor="#F8FAFC"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Ultra düşük gecikmeli HUD &amp; Şelale Motoru (Otomatik tıklama KAPALI)"
+            android:text="Şelale Motoru: Plan A (VpnService) + Şeffaf HUD (Otomatik tıklama KAPALI)"
             android:textColor="#94A3B8"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
 
         <!-- Status Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:background="#1E293B"
             android:orientation="vertical"
             android:padding="14dp">
@@ -41,69 +41,154 @@
                 android:layout_height="wrap_content"
                 android:text="Overlay İzni: Kontrol ediliyor..."
                 android:textColor="#E2E8F0"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tvNotifPermStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:text="Bildirim İzni (Android 13): Kontrol ediliyor..."
                 android:textColor="#E2E8F0"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvVpnStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="Plan A (VPN): Kapalı"
+                android:textColor="#38BDF8"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvServiceStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:text="HUD Durumu: Kapalı"
-                android:textColor="#38BDF8"
-                android:textSize="14sp"
+                android:textColor="#4ADE80"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Phase 1 Controls -->
         <Button
             android:id="@+id/btnGrantOverlay"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="1. Overlay İznini Ver (Üstte Göster)" />
+            android:layout_marginTop="14dp"
+            android:text="1. Overlay İznini Ver" />
 
         <Button
             android:id="@+id/btnGrantNotifications"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="6dp"
             android:text="2. Bildirim İznini Ver (Android 13)" />
 
-        <Button
-            android:id="@+id/btnStartOverlay"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Yüzen HUD Başlat" />
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnStopOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Yüzen HUD Durdur" />
+            <Button
+                android:id="@+id/btnStartOverlay"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="HUD Başlat" />
+
+            <Button
+                android:id="@+id/btnStopOverlay"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="HUD Durdur" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/btnToggleTouchLock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="HUD Dokunma Kilidi: AÇIK" />
+
+        <!-- Phase 2: Plan A VPN Section -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="PLAN A — Yerel VPN Paket İzleyici"
+            android:textColor="#38BDF8"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etTargetPackage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#1E293B"
+            android:hint="Hedef oyun paketi (boş = Self-Test modu)"
+            android:inputType="textNoSuggestions"
+            android:padding="10dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="HUD Dokunma Kilidi: AÇIK (Sürüklenebilir)" />
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStartVpn"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Plan A VPN Başlat" />
+
+            <Button
+                android:id="@+id/btnStopVpn"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="VPN Durdur" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnTestPlanAJson"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Plan A Test 1: Plaintext Çoktan Seçmeli JSON" />
+
+        <Button
+            android:id="@+id/btnTestPlanAOpen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Plan A Test 2: Plaintext Açık Uçlu Soru JSON" />
+
+        <Button
+            android:id="@+id/btnTestPlanATls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Plan A Test 3: HTTPS/TLS Fallback (&lt;5ms Test)" />
 
         <Button
             android:id="@+id/btnTestLatency"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Test: Çift-Slot HUD &amp; Gecikme Ölç (Logcat)" />
+            android:layout_marginTop="14dp"
+            android:text="Faz 1 Test: Çift-Slot HUD Simülasyonu" />
 
     </LinearLayout>
 </ScrollView>

@@ -1,34 +1,50 @@
 package com.quizassistant.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.quizassistant.R
+import com.quizassistant.capture.network.NetworkCaptureBus
 import com.quizassistant.engine.AssistantForegroundService
 
 /**
  * Minimal setup & permission control dashboard.
- * Heavy UI is intentionally avoided; all runtime work happens in AssistantForegroundService.
+ * Heavy UI is intentionally avoided; all runtime work happens in background services.
  */
 class SetupActivity : AppCompatActivity() {
 
     private lateinit var tvOverlayPermStatus: TextView
     private lateinit var tvNotifPermStatus: TextView
+    private lateinit var tvVpnStatus: TextView
     private lateinit var tvServiceStatus: TextView
     private lateinit var btnToggleTouchLock: Button
+    private lateinit var etTargetPackage: EditText
 
     private val requestNotifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            refreshStatus()
+        }
+
+    private val requestVpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                startPlanAVpn()
+            } else {
+                Toast.makeText(this, "VPN izni reddedildi.", Toast.LENGTH_SHORT).show()
+            }
             refreshStatus()
         }
 
@@ -38,8 +54,10 @@ class SetupActivity : AppCompatActivity() {
 
         tvOverlayPermStatus = findViewById(R.id.tvOverlayPermStatus)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
+        tvVpnStatus = findViewById(R.id.tvVpnStatus)
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
         btnToggleTouchLock = findViewById(R.id.btnToggleTouchLock)
+        etTargetPackage = findViewById(R.id.etTargetPackage)
 
         findViewById<Button>(R.id.btnGrantOverlay).setOnClickListener {
             val intent = Intent(
@@ -76,6 +94,49 @@ class SetupActivity : AppCompatActivity() {
             tvServiceStatus.postDelayed({ refreshStatus() }, 150)
         }
 
+        findViewById<Button>(R.id.btnStartVpn).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val prepareIntent = VpnService.prepare(this)
+            if (prepareIntent != null) {
+                requestVpnPermission.launch(prepareIntent)
+            } else {
+                startPlanAVpn()
+            }
+        }
+
+        findViewById<Button>(R.id.btnStopVpn).setOnClickListener {
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_STOP_VPN_MONITOR)
+            tvVpnStatus.postDelayed({ refreshStatus() }, 200)
+        }
+
+        findViewById<Button>(R.id.btnTestPlanAJson).setOnClickListener {
+            if (!NetworkCaptureBus.isVpnActive) {
+                Toast.makeText(this, "Önce Plan A VPN'i başlatın.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_A_JSON)
+        }
+
+        findViewById<Button>(R.id.btnTestPlanAOpen).setOnClickListener {
+            if (!NetworkCaptureBus.isVpnActive) {
+                Toast.makeText(this, "Önce Plan A VPN'i başlatın.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_A_OPEN_ENDED)
+        }
+
+        findViewById<Button>(R.id.btnTestPlanATls).setOnClickListener {
+            if (!NetworkCaptureBus.isVpnActive) {
+                Toast.makeText(this, "Önce Plan A VPN'i başlatın.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_A_TLS)
+            tvVpnStatus.postDelayed({ refreshStatus() }, 300)
+        }
+
         findViewById<Button>(R.id.btnTestLatency).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
@@ -84,6 +145,16 @@ class SetupActivity : AppCompatActivity() {
             AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_DUAL_HUD)
             tvServiceStatus.postDelayed({ refreshStatus() }, 200)
         }
+    }
+
+    private fun startPlanAVpn() {
+        val targetPkg = etTargetPackage.text?.toString()?.trim().orEmpty()
+        AssistantForegroundService.sendAction(
+            this,
+            AssistantForegroundService.ACTION_START_VPN_MONITOR,
+            targetPackage = targetPkg
+        )
+        tvVpnStatus.postDelayed({ refreshStatus() }, 350)
     }
 
     override fun onResume() {
@@ -109,6 +180,12 @@ class SetupActivity : AppCompatActivity() {
             "Bildirim İzni (Android 13): ✅ VERİLDİ"
         } else {
             "Bildirim İzni (Android 13): ⚠️ EKSİK"
+        }
+
+        tvVpnStatus.text = if (NetworkCaptureBus.isVpnActive) {
+            "Plan A (VPN): 🟢 AKTİF (${NetworkCaptureBus.targetPackageName.ifBlank { "Self-Test" }})"
+        } else {
+            "Plan A (VPN): ⚪ KAPALI"
         }
 
         tvServiceStatus.text = if (AssistantForegroundService.isRunning) {
