@@ -12,7 +12,7 @@ import kotlin.math.abs
 class RoiBitmapCropper(
     private val topFraction: Float = 0.12f,
     private val bottomFraction: Float = 0.88f,
-    private val diffThreshold: Int = 14
+    private val diffThreshold: Int = 22
 ) {
     private var lastSignature: IntArray? = null
 

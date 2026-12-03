@@ -11,6 +11,7 @@ object PromptBuilder {
 
     const val SYSTEM_PROMPT =
         "Sen ultra hızlı bir bilgi yarışması asistanısın. " +
+            "Görsel ekliyse soruyu mutlaka görsele bakarak çöz. " +
             "SADECE doğru cevabı en kısa şekilde (en fazla 1-5 kelime) yaz. " +
             "Açıklama, giriş cümlesi veya gereksiz ekleme YAPMA. " +
             "Şıklar verilmişse sadece doğru şıkkı yaz; şık yoksa doğrudan cevabı yaz."

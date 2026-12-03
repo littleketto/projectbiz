@@ -363,7 +363,19 @@ class SetupActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         refreshStatus()
+    }
+
+    override fun onPause() {
+        isForeground = false
+        super.onPause()
+    }
+
+    companion object {
+        @Volatile
+        var isForeground: Boolean = false
+            private set
     }
 
     private fun refreshStatus() {

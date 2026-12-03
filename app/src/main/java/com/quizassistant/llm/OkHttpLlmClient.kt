@@ -3,6 +3,7 @@ package com.quizassistant.llm
 import android.os.SystemClock
 import android.util.Log
 import com.quizassistant.core.model.LlmAnswer
+import com.quizassistant.core.model.LlmTier
 import com.quizassistant.core.model.ParsedQuestion
 import com.quizassistant.core.telemetry.LatencyTracker
 import com.quizassistant.core.telemetry.LogTags
@@ -158,6 +159,12 @@ class OkHttpLlmClient {
                 val errBody = runCatching { response?.body?.string()?.take(140) }.getOrNull()
                 response?.close()
 
+                // Ignore intentional cancellation when a newer question supersedes an old request
+                if (t is IOException && t.message?.contains("Canceled", ignoreCase = true) == true) {
+                    close()
+                    return
+                }
+
                 val elapsedMs = (SystemClock.elapsedRealtimeNanos() - requestStartNanos) / 1_000_000.0
                 val finalAnswer = accumulated.toString().trim()
                 if (finalAnswer.isNotEmpty()) {
@@ -198,9 +205,11 @@ class OkHttpLlmClient {
 
     private fun buildStreamingRequest(profile: LlmModelProfile, question: ParsedQuestion): Request {
         val userPrompt = PromptBuilder.buildUserPrompt(question)
+        val imageB64 = question.imageBase64Jpeg
 
         return when (profile.protocol) {
             ApiProtocol.OPENAI_COMPATIBLE -> {
+                val supportsVision = supportsOpenAiVision(profile.modelName)
                 val payload = buildJsonObject {
                     put("model", profile.modelName)
                     put("stream", true)
@@ -211,10 +220,28 @@ class OkHttpLlmClient {
                             put("role", "system")
                             put("content", PromptBuilder.SYSTEM_PROMPT)
                         })
-                        add(buildJsonObject {
-                            put("role", "user")
-                            put("content", userPrompt)
-                        })
+                        if (imageB64 != null && supportsVision) {
+                            add(buildJsonObject {
+                                put("role", "user")
+                                put("content", buildJsonArray {
+                                    add(buildJsonObject {
+                                        put("type", "text")
+                                        put("text", userPrompt)
+                                    })
+                                    add(buildJsonObject {
+                                        put("type", "image_url")
+                                        put("image_url", buildJsonObject {
+                                            put("url", "data:image/jpeg;base64,$imageB64")
+                                        })
+                                    })
+                                })
+                            })
+                        } else {
+                            add(buildJsonObject {
+                                put("role", "user")
+                                put("content", userPrompt)
+                            })
+                        }
                     })
                 }.toString()
 
@@ -238,13 +265,35 @@ class OkHttpLlmClient {
                         add(buildJsonObject {
                             put("role", "user")
                             put("parts", buildJsonArray {
+                                if (imageB64 != null) {
+                                    add(buildJsonObject {
+                                        put("inlineData", buildJsonObject {
+                                            put("mimeType", "image/jpeg")
+                                            put("data", imageB64)
+                                        })
+                                    })
+                                }
                                 add(buildJsonObject { put("text", userPrompt) })
                             })
                         })
                     })
                     put("generationConfig", buildJsonObject {
                         put("temperature", profile.temperature)
-                        put("maxOutputTokens", profile.maxTokens)
+                        val isFast = profile.tier == LlmTier.FAST
+                        put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
+                        val modelLower = profile.modelName.lowercase()
+                        when {
+                            modelLower.contains("gemini-3") || modelLower.contains("gemini-4") -> {
+                                put("thinkingConfig", buildJsonObject {
+                                    put("thinkingLevel", if (isFast) "minimal" else "low")
+                                })
+                            }
+                            modelLower.contains("gemini-2.5") -> {
+                                put("thinkingConfig", buildJsonObject {
+                                    put("thinkingBudget", if (isFast) 0 else 512)
+                                })
+                            }
+                        }
                     })
                 }.toString()
 
@@ -255,6 +304,15 @@ class OkHttpLlmClient {
                     .build()
             }
         }
+    }
+
+    private fun supportsOpenAiVision(modelName: String): Boolean {
+        val m = modelName.lowercase()
+        return m.contains("gpt-4o") ||
+            m.contains("gpt-4.1") ||
+            m.contains("vision") ||
+            m.contains("llama-4") ||
+            m.contains("gemini")
     }
 
     private fun buildGeminiStreamUrl(profile: LlmModelProfile): String {

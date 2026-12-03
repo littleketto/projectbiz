@@ -28,5 +28,6 @@ data class ParsedQuestion(
     val options: List<String> = emptyList(),
     val format: QuestionFormat = QuestionFormat.UNKNOWN,
     val source: SourceType,
+    val imageBase64Jpeg: String? = null,
     val capturedAtNanos: Long = SystemClock.elapsedRealtimeNanos()
 )

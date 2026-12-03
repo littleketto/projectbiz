@@ -58,7 +58,7 @@ class WaterfallOrchestrator(
                     strategy.observe(scope).collect { result ->
                         when (result) {
                             is CaptureResult.Success -> {
-                                if (!deduplicator.isDuplicate(result.question.rawText)) {
+                                if (!deduplicator.isDuplicate(result.question.questionText)) {
                                     LatencyTracker.markStage(
                                         result.question.traceId,
                                         "CAPTURE_${result.question.source.label}",

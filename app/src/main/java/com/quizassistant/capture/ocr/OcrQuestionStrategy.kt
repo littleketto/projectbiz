@@ -1,12 +1,15 @@
 package com.quizassistant.capture.ocr
 
+import android.graphics.Bitmap
 import android.os.SystemClock
+import android.util.Base64
 import android.util.Log
 import com.quizassistant.core.model.CaptureResult
 import com.quizassistant.core.model.SourceType
 import com.quizassistant.core.telemetry.LatencyTracker
 import com.quizassistant.core.telemetry.LogTags
 import com.quizassistant.engine.QuestionSourceStrategy
+import com.quizassistant.ui.SetupActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
 import java.util.Locale
 
 /**
@@ -54,6 +58,8 @@ class OcrQuestionStrategy(
 
     suspend fun runOcrCycle(forceCapture: Boolean): CaptureResult? {
         if (!captureManager.isProjectionReady) return null
+        // Pause background OCR while user is on our own SetupActivity to avoid wasted API calls
+        if (!forceCapture && SetupActivity.isForeground) return null
 
         val startNanos = SystemClock.elapsedRealtimeNanos()
         val bitmap = captureManager.captureLatestRoiBitmap(forceCapture = forceCapture) ?: return null
@@ -67,18 +73,21 @@ class OcrQuestionStrategy(
             val totalOcrMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000.0
 
             if (question != null) {
+                val base64Jpeg = encodeThumbnailJpeg(bitmap)
+                val enrichedQuestion = question.copy(imageBase64Jpeg = base64Jpeg)
                 LatencyTracker.markStage(
                     traceId,
                     "PLAN_C_OCR_HIT",
                     String.format(
                         Locale.US,
-                        "format=%s opts=%d ocr=%.2fms",
-                        question.format.name,
-                        question.options.size,
+                        "format=%s opts=%d imgKB=%d ocr=%.2fms",
+                        enrichedQuestion.format.name,
+                        enrichedQuestion.options.size,
+                        (base64Jpeg.length * 3 / 4) / 1024,
                         totalOcrMs
                     )
                 )
-                val success = CaptureResult.Success(question = question, captureDurationMs = totalOcrMs)
+                val success = CaptureResult.Success(question = enrichedQuestion, captureDurationMs = totalOcrMs)
                 _results.tryEmit(success)
                 success
             } else {
@@ -95,6 +104,28 @@ class OcrQuestionStrategy(
         }
     }
 
+    /**
+     * Downscales the cropped ROI to max width 384px and JPEG quality 65 (~15-25 KB)
+     * in <8ms so Multimodal LLMs (Gemini / GPT-4o) can solve image-based trivia questions.
+     */
+    private fun encodeThumbnailJpeg(source: Bitmap): String {
+        val maxW = 384
+        val scaled = if (source.width > maxW) {
+            val scale = maxW.toFloat() / source.width.toFloat()
+            val targetH = (source.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(source, maxW, targetH, true)
+        } else {
+            source
+        }
+
+        val baos = ByteArrayOutputStream(24_576)
+        scaled.compress(Bitmap.CompressFormat.JPEG, 65, baos)
+        if (scaled !== source) {
+            scaled.recycle()
+        }
+        return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+    }
+
     override fun stop() {
         pollingJob?.cancel()
         pollingJob = null
@@ -106,6 +137,6 @@ class OcrQuestionStrategy(
     }
 
     companion object {
-        private const val POLL_INTERVAL_MS = 350L
+        private const val POLL_INTERVAL_MS = 500L
     }
 }
