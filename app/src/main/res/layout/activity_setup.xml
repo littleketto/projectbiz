@@ -314,6 +314,16 @@
             android:textColorHint="#64748B"
             android:textSize="12sp" />
 
+        <CheckBox
+            android:id="@+id/cbFastSendImage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:checked="false"
+            android:text="Tier 1: Görsel Gönder (Hızlı Metin modu için KAPALI tut)"
+            android:textColor="#94A3B8"
+            android:textSize="12sp" />
+
         <!-- Tier 2: ACCURATE (Optional Verifier) -->
         <CheckBox
             android:id="@+id/cbAccurateEnabled"
@@ -394,6 +404,16 @@
             android:padding="8dp"
             android:textColor="#F8FAFC"
             android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/cbAccSendImage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:checked="true"
+            android:text="Tier 2: Görsel Gönder (Resimli Soru + Vision Doğrulayıcı)"
+            android:textColor="#94A3B8"
             android:textSize="12sp" />
 
         <Button

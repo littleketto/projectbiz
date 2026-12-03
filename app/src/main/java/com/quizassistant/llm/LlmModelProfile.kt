@@ -15,6 +15,7 @@ data class LlmModelProfile(
     val endpointUrl: String,
     val modelName: String,
     val apiKey: String,
+    val sendImage: Boolean = (tier == LlmTier.ACCURATE),
     val maxTokens: Int = 32,
     val temperature: Double = 0.0
 ) {

@@ -30,6 +30,7 @@ class LlmConfigStore(context: Context) {
             .putString("${prefix}_endpoint", profile.endpointUrl.trim())
             .putString("${prefix}_model", profile.modelName.trim())
             .putString("${prefix}_key", profile.apiKey.trim())
+            .putBoolean("${prefix}_send_image", profile.sendImage)
             .apply()
     }
 
@@ -45,7 +46,8 @@ class LlmConfigStore(context: Context) {
             protocol = protocol,
             endpointUrl = prefs.getString("${prefix}_endpoint", fallback.endpointUrl).orEmpty(),
             modelName = prefs.getString("${prefix}_model", fallback.modelName).orEmpty(),
-            apiKey = prefs.getString("${prefix}_key", "").orEmpty()
+            apiKey = prefs.getString("${prefix}_key", "").orEmpty(),
+            sendImage = prefs.getBoolean("${prefix}_send_image", fallback.sendImage)
         )
     }
 }

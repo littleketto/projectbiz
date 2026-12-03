@@ -48,10 +48,12 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var etFastEndpoint: EditText
     private lateinit var etFastModel: EditText
     private lateinit var etFastApiKey: EditText
+    private lateinit var cbFastSendImage: CheckBox
     private lateinit var cbAccurateEnabled: CheckBox
     private lateinit var etAccEndpoint: EditText
     private lateinit var etAccModel: EditText
     private lateinit var etAccApiKey: EditText
+    private lateinit var cbAccSendImage: CheckBox
 
     private var fastProtocol: ApiProtocol = ApiProtocol.OPENAI_COMPATIBLE
     private var fastLabel: String = "Groq-8B"
@@ -102,10 +104,12 @@ class SetupActivity : AppCompatActivity() {
         etFastEndpoint = findViewById(R.id.etFastEndpoint)
         etFastModel = findViewById(R.id.etFastModel)
         etFastApiKey = findViewById(R.id.etFastApiKey)
+        cbFastSendImage = findViewById(R.id.cbFastSendImage)
         cbAccurateEnabled = findViewById(R.id.cbAccurateEnabled)
         etAccEndpoint = findViewById(R.id.etAccEndpoint)
         etAccModel = findViewById(R.id.etAccModel)
         etAccApiKey = findViewById(R.id.etAccApiKey)
+        cbAccSendImage = findViewById(R.id.cbAccSendImage)
 
         loadLlmFieldsFromStore()
         setupPermissionButtons()
@@ -120,6 +124,7 @@ class SetupActivity : AppCompatActivity() {
         etFastEndpoint.setText(fast.endpointUrl)
         etFastModel.setText(fast.modelName)
         etFastApiKey.setText(fast.apiKey)
+        cbFastSendImage.isChecked = fast.sendImage
 
         val acc = configStore.loadAccurateProfile()
         accProtocol = acc.protocol
@@ -128,6 +133,7 @@ class SetupActivity : AppCompatActivity() {
         etAccEndpoint.setText(acc.endpointUrl)
         etAccModel.setText(acc.modelName)
         etAccApiKey.setText(acc.apiKey)
+        cbAccSendImage.isChecked = acc.sendImage
     }
 
     private fun setupPermissionButtons() {
@@ -326,7 +332,8 @@ class SetupActivity : AppCompatActivity() {
                 protocol = inferredFastProto,
                 endpointUrl = fastUrl,
                 modelName = etFastModel.text.toString().trim(),
-                apiKey = etFastApiKey.text.toString().trim()
+                apiKey = etFastApiKey.text.toString().trim(),
+                sendImage = cbFastSendImage.isChecked
             )
         )
 
@@ -345,7 +352,8 @@ class SetupActivity : AppCompatActivity() {
                 protocol = inferredAccProto,
                 endpointUrl = accUrl,
                 modelName = etAccModel.text.toString().trim(),
-                apiKey = etAccApiKey.text.toString().trim()
+                apiKey = etAccApiKey.text.toString().trim(),
+                sendImage = cbAccSendImage.isChecked
             )
         )
     }

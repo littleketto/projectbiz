@@ -205,7 +205,7 @@ class OkHttpLlmClient {
 
     private fun buildStreamingRequest(profile: LlmModelProfile, question: ParsedQuestion): Request {
         val userPrompt = PromptBuilder.buildUserPrompt(question)
-        val imageB64 = question.imageBase64Jpeg
+        val imageB64 = if (profile.sendImage) question.imageBase64Jpeg else null
 
         return when (profile.protocol) {
             ApiProtocol.OPENAI_COMPATIBLE -> {
@@ -283,7 +283,9 @@ class OkHttpLlmClient {
                         put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
                         val modelLower = profile.modelName.lowercase()
                         when {
-                            modelLower.contains("gemini-3") || modelLower.contains("gemini-4") -> {
+                            modelLower.contains("gemini-3") ||
+                                modelLower.contains("gemini-4") ||
+                                modelLower.contains("hydrogen") -> {
                                 put("thinkingConfig", buildJsonObject {
                                     put("thinkingLevel", if (isFast) "minimal" else "low")
                                 })
