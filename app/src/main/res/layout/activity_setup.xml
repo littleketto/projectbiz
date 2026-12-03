@@ -416,6 +416,61 @@
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 
+        <!-- Slot 3 & 4: Gemini 4 Hydrogen (Text-Only + Vision) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Tier 3 &amp; 4 — Gemini Hydrogen (gemini-4-hydrogen)"
+            android:textColor="#38BDF8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <CheckBox
+            android:id="@+id/cbH2TextEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:checked="true"
+            android:text="⚡H2 Hydrogen Sadece Metin (minimal thinking)"
+            android:textColor="#E2E8F0"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/cbH2VisionEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="🎯H2 Hydrogen Görselli Vision (low thinking)"
+            android:textColor="#E2E8F0"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etH2Model"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Hydrogen Model Adı (varsayılan: gemini-4-hydrogen)"
+            android:inputType="textNoSuggestions"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etH2ApiKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Hydrogen API Key (boş = Tier 1/2 Gemini anahtarını kullanır)"
+            android:inputType="textPassword"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
         <Button
             android:id="@+id/btnSaveAndWarmLlm"
             android:layout_width="match_parent"

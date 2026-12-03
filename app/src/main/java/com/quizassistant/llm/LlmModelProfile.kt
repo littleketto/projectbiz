@@ -15,7 +15,7 @@ data class LlmModelProfile(
     val endpointUrl: String,
     val modelName: String,
     val apiKey: String,
-    val sendImage: Boolean = (tier == LlmTier.ACCURATE),
+    val sendImage: Boolean = !tier.isFastMode,
     val maxTokens: Int = 32,
     val temperature: Double = 0.0
 ) {
@@ -70,6 +70,28 @@ data class LlmModelProfile(
             endpointUrl = "https://api.openai.com/v1/chat/completions",
             modelName = "gpt-4o-mini",
             apiKey = apiKey
+        )
+
+        fun hydrogenTextPreset(apiKey: String = ""): LlmModelProfile = LlmModelProfile(
+            tier = LlmTier.HYDROGEN_TEXT,
+            enabled = true,
+            label = "H2-Text",
+            protocol = ApiProtocol.GEMINI_NATIVE,
+            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+            modelName = "gemini-4-hydrogen",
+            apiKey = apiKey,
+            sendImage = false
+        )
+
+        fun hydrogenVisionPreset(apiKey: String = ""): LlmModelProfile = LlmModelProfile(
+            tier = LlmTier.HYDROGEN_VISION,
+            enabled = true,
+            label = "H2-Vision",
+            protocol = ApiProtocol.GEMINI_NATIVE,
+            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+            modelName = "gemini-4-hydrogen",
+            apiKey = apiKey,
+            sendImage = true
         )
     }
 }

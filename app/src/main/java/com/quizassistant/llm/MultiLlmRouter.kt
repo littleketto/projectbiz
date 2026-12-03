@@ -1,7 +1,6 @@
 package com.quizassistant.llm
 
 import com.quizassistant.core.model.LlmAnswer
-import com.quizassistant.core.model.LlmTier
 import com.quizassistant.core.model.ParsedQuestion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,10 +9,10 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Races Tier 1 (FAST ⚡) and Tier 2 (ACCURATE 🎯) models in parallel over the shared
- * [OkHttpLlmClient] connection pool.
+ * Races all enabled LLM slots (up to 4: Fast, Accurate, Hydrogen-Text, Hydrogen-Vision)
+ * in parallel over the shared [OkHttpLlmClient] connection pool.
  * - Cancels any in-flight previous question immediately when a new question arrives.
- * - Appends a verification checkmark (✓) when Tier 2 confirms Tier 1's fast answer.
+ * - Appends a verification checkmark (✓) when a Vision/Accurate tier confirms a Fast tier's answer.
  */
 class MultiLlmRouter(
     private val configStore: LlmConfigStore,
@@ -22,12 +21,11 @@ class MultiLlmRouter(
     private var activeQuestionJob: Job? = null
 
     fun warmActiveConnections() {
-        val profiles = listOf(configStore.loadFastProfile(), configStore.loadAccurateProfile())
-        client.warmConnections(profiles)
+        client.warmConnections(configStore.loadAllProfiles())
     }
 
     fun hasAnyUsableProfile(): Boolean {
-        return configStore.loadFastProfile().isUsable() || configStore.loadAccurateProfile().isUsable()
+        return configStore.loadAllProfiles().any { it.isUsable() }
     }
 
     fun dispatchQuestion(
@@ -37,34 +35,30 @@ class MultiLlmRouter(
     ) {
         activeQuestionJob?.cancel()
 
-        val fastProfile = configStore.loadFastProfile()
-        val accurateProfile = configStore.loadAccurateProfile()
+        val activeProfiles = configStore.loadAllProfiles().filter { it.isUsable() }
+        if (activeProfiles.isEmpty()) return
 
         activeQuestionJob = scope.launch(Dispatchers.IO) {
             val latestFastNormalized = AtomicReference("")
 
-            if (fastProfile.isUsable()) {
+            for (profile in activeProfiles) {
                 launch {
-                    client.streamAnswer(fastProfile, question).collect { ans ->
-                        latestFastNormalized.set(normalizeForComparison(ans.answerText))
-                        onAnswer(ans)
-                    }
-                }
-            }
-
-            if (accurateProfile.isUsable()) {
-                launch {
-                    client.streamAnswer(accurateProfile, question).collect { ans ->
-                        val fastNorm = latestFastNormalized.get()
-                        val displayAnswer = if (!ans.isPartial &&
-                            fastNorm.isNotEmpty() &&
-                            normalizeForComparison(ans.answerText) == fastNorm
-                        ) {
-                            ans.copy(answerText = "${ans.answerText} ✓")
+                    client.streamAnswer(profile, question).collect { ans ->
+                        if (profile.tier.isFastMode) {
+                            latestFastNormalized.set(normalizeForComparison(ans.answerText))
+                            onAnswer(ans)
                         } else {
-                            ans
+                            val fastNorm = latestFastNormalized.get()
+                            val displayAnswer = if (!ans.isPartial &&
+                                fastNorm.isNotEmpty() &&
+                                normalizeForComparison(ans.answerText) == fastNorm
+                            ) {
+                                ans.copy(answerText = "${ans.answerText} ✓")
+                            } else {
+                                ans
+                            }
+                            onAnswer(displayAnswer)
                         }
-                        onAnswer(displayAnswer)
                     }
                 }
             }

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ultra-lightweight pure View HUD (<2ms draw time, zero Compose overhead) -->
+<!-- Ultra-lightweight pure View 4-slot HUD (<2ms draw time, zero Compose overhead) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/hudRoot"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_overlay_hud"
-    android:minWidth="190dp"
-    android:maxWidth="280dp"
+    android:minWidth="210dp"
+    android:maxWidth="300dp"
     android:orientation="vertical"
     android:paddingHorizontal="10dp"
     android:paddingVertical="7dp">
@@ -25,7 +25,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="HAZIR • Faz 1"
+            android:text="HAZIR"
             android:textColor="#94A3B8"
             android:textSize="10sp"
             android:textStyle="bold" />
@@ -40,20 +40,20 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Tier 1: Fast LLM Answer Slot -->
+    <!-- Slot 1: Tier 1 Fast Text -->
     <TextView
         android:id="@+id/tvFastAnswer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
+        android:layout_marginTop="3dp"
         android:ellipsize="end"
         android:maxLines="2"
         android:text="⚡ Bekleniyor..."
         android:textColor="#F8FAFC"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 
-    <!-- Tier 2: Accurate / Verifier LLM Answer Slot -->
+    <!-- Slot 2: Tier 2 Accurate Vision -->
     <TextView
         android:id="@+id/tvAccurateAnswer"
         android:layout_width="match_parent"
@@ -65,5 +65,32 @@
         android:textColor="#4ADE80"
         android:textSize="12sp"
         android:visibility="visible" />
+
+    <!-- Slot 3: Hydrogen Text-Only -->
+    <TextView
+        android:id="@+id/tvH2TextAnswer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="⚡H2 Bekleniyor..."
+        android:textColor="#38BDF8"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Slot 4: Hydrogen Vision -->
+    <TextView
+        android:id="@+id/tvH2VisionAnswer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="🎯H2 Bekleniyor..."
+        android:textColor="#C084FC"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
 </LinearLayout>

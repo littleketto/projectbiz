@@ -54,6 +54,10 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var etAccModel: EditText
     private lateinit var etAccApiKey: EditText
     private lateinit var cbAccSendImage: CheckBox
+    private lateinit var cbH2TextEnabled: CheckBox
+    private lateinit var cbH2VisionEnabled: CheckBox
+    private lateinit var etH2Model: EditText
+    private lateinit var etH2ApiKey: EditText
 
     private var fastProtocol: ApiProtocol = ApiProtocol.OPENAI_COMPATIBLE
     private var fastLabel: String = "Groq-8B"
@@ -110,6 +114,10 @@ class SetupActivity : AppCompatActivity() {
         etAccModel = findViewById(R.id.etAccModel)
         etAccApiKey = findViewById(R.id.etAccApiKey)
         cbAccSendImage = findViewById(R.id.cbAccSendImage)
+        cbH2TextEnabled = findViewById(R.id.cbH2TextEnabled)
+        cbH2VisionEnabled = findViewById(R.id.cbH2VisionEnabled)
+        etH2Model = findViewById(R.id.etH2Model)
+        etH2ApiKey = findViewById(R.id.etH2ApiKey)
 
         loadLlmFieldsFromStore()
         setupPermissionButtons()
@@ -134,6 +142,13 @@ class SetupActivity : AppCompatActivity() {
         etAccModel.setText(acc.modelName)
         etAccApiKey.setText(acc.apiKey)
         cbAccSendImage.isChecked = acc.sendImage
+
+        val h2Text = configStore.loadHydrogenTextProfile()
+        val h2Vision = configStore.loadHydrogenVisionProfile()
+        cbH2TextEnabled.isChecked = h2Text.enabled
+        cbH2VisionEnabled.isChecked = h2Vision.enabled
+        etH2Model.setText(h2Text.modelName.ifBlank { "gemini-4-hydrogen" })
+        etH2ApiKey.setText(h2Text.apiKey)
     }
 
     private fun setupPermissionButtons() {
@@ -354,6 +369,33 @@ class SetupActivity : AppCompatActivity() {
                 modelName = etAccModel.text.toString().trim(),
                 apiKey = etAccApiKey.text.toString().trim(),
                 sendImage = cbAccSendImage.isChecked
+            )
+        )
+
+        val h2Model = etH2Model.text.toString().trim().ifBlank { "gemini-4-hydrogen" }
+        val h2Key = etH2ApiKey.text.toString().trim()
+        configStore.saveProfile(
+            LlmModelProfile(
+                tier = LlmTier.HYDROGEN_TEXT,
+                enabled = cbH2TextEnabled.isChecked,
+                label = "H2-Text",
+                protocol = ApiProtocol.GEMINI_NATIVE,
+                endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+                modelName = h2Model,
+                apiKey = h2Key,
+                sendImage = false
+            )
+        )
+        configStore.saveProfile(
+            LlmModelProfile(
+                tier = LlmTier.HYDROGEN_VISION,
+                enabled = cbH2VisionEnabled.isChecked,
+                label = "H2-Vision",
+                protocol = ApiProtocol.GEMINI_NATIVE,
+                endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+                modelName = h2Model,
+                apiKey = h2Key,
+                sendImage = true
             )
         )
     }

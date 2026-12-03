@@ -279,21 +279,30 @@ class OkHttpLlmClient {
                     })
                     put("generationConfig", buildJsonObject {
                         put("temperature", profile.temperature)
-                        val isFast = profile.tier == LlmTier.FAST
-                        put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
+                        val isFast = profile.tier.isFastMode
                         val modelLower = profile.modelName.lowercase()
                         when {
-                            modelLower.contains("gemini-3") ||
-                                modelLower.contains("gemini-4") ||
-                                modelLower.contains("hydrogen") -> {
+                            modelLower.contains("gemini-4") || modelLower.contains("hydrogen") -> {
+                                // Gemini 4 Hydrogen minimum supported thinkingLevel is "low" (MINIMAL returns 400)
+                                put("maxOutputTokens", if (isFast) 512 else 768)
+                                put("thinkingConfig", buildJsonObject {
+                                    put("thinkingLevel", if (isFast) "low" else "medium")
+                                })
+                            }
+                            modelLower.contains("gemini-3") -> {
+                                put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
                                 put("thinkingConfig", buildJsonObject {
                                     put("thinkingLevel", if (isFast) "minimal" else "low")
                                 })
                             }
                             modelLower.contains("gemini-2.5") -> {
+                                put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
                                 put("thinkingConfig", buildJsonObject {
                                     put("thinkingBudget", if (isFast) 0 else 512)
                                 })
+                            }
+                            else -> {
+                                put("maxOutputTokens", profile.maxTokens)
                             }
                         }
                     })

@@ -37,6 +37,8 @@ class OverlayManager(private val context: Context) {
     private var tvLatency: TextView? = null
     private var tvFastAnswer: TextView? = null
     private var tvAccurateAnswer: TextView? = null
+    private var tvH2TextAnswer: TextView? = null
+    private var tvH2VisionAnswer: TextView? = null
 
     @Volatile
     var isShowing: Boolean = false
@@ -80,6 +82,8 @@ class OverlayManager(private val context: Context) {
                 tvLatency = view.findViewById(R.id.tvHudLatency)
                 tvFastAnswer = view.findViewById(R.id.tvFastAnswer)
                 tvAccurateAnswer = view.findViewById(R.id.tvAccurateAnswer)
+                tvH2TextAnswer = view.findViewById(R.id.tvH2TextAnswer)
+                tvH2VisionAnswer = view.findViewById(R.id.tvH2VisionAnswer)
                 isShowing = true
                 Log.i(LogTags.OVERLAY, "Overlay HUD attached to WindowManager.")
             } catch (e: Exception) {
@@ -103,6 +107,8 @@ class OverlayManager(private val context: Context) {
                 tvLatency = null
                 tvFastAnswer = null
                 tvAccurateAnswer = null
+                tvH2TextAnswer = null
+                tvH2VisionAnswer = null
                 isShowing = false
                 Log.i(LogTags.OVERLAY, "Overlay HUD removed.")
             }
@@ -133,16 +139,29 @@ class OverlayManager(private val context: Context) {
     fun renderAnswer(answer: LlmAnswer) {
         val dispatchStart = SystemClock.elapsedRealtimeNanos()
         runOnMain {
+            val msTag = String.format(Locale.US, "(%.0fms)", answer.latencyMs)
             when (answer.tier) {
                 LlmTier.FAST -> {
-                    tvFastAnswer?.text = "⚡ ${answer.answerText}"
+                    tvFastAnswer?.visibility = View.VISIBLE
+                    tvFastAnswer?.text = "⚡ ${answer.answerText} $msTag"
                     tvLatency?.text = String.format(Locale.US, "%.0f ms", answer.latencyMs)
                     tvStatus?.text = "${answer.modelLabel} • ${if (isTouchLocked) "KİLİTLİ" else "AÇIK"}"
                 }
 
                 LlmTier.ACCURATE -> {
                     tvAccurateAnswer?.visibility = View.VISIBLE
-                    tvAccurateAnswer?.text = "🎯 ${answer.answerText}"
+                    tvAccurateAnswer?.text = "🎯 ${answer.answerText} $msTag"
+                }
+
+                LlmTier.HYDROGEN_TEXT -> {
+                    tvH2TextAnswer?.visibility = View.VISIBLE
+                    tvH2TextAnswer?.text = "⚡H2 ${answer.answerText} $msTag"
+                    tvLatency?.text = String.format(Locale.US, "%.0f ms", answer.latencyMs)
+                }
+
+                LlmTier.HYDROGEN_VISION -> {
+                    tvH2VisionAnswer?.visibility = View.VISIBLE
+                    tvH2VisionAnswer?.text = "🎯H2 ${answer.answerText} $msTag"
                 }
             }
             val uiMs = (SystemClock.elapsedRealtimeNanos() - dispatchStart) / 1_000_000.0
@@ -158,8 +177,14 @@ class OverlayManager(private val context: Context) {
         runOnMain {
             tvStatus?.text = statusText
             tvLatency?.text = "—"
-            tvFastAnswer?.text = "⚡ Bekleniyor..."
-            tvAccurateAnswer?.text = "🎯 Doğrulama bekleniyor..."
+            tvFastAnswer?.text = "⚡ ..."
+            tvAccurateAnswer?.text = "🎯 ..."
+            if (tvH2TextAnswer?.visibility == View.VISIBLE) {
+                tvH2TextAnswer?.text = "⚡H2 ..."
+            }
+            if (tvH2VisionAnswer?.visibility == View.VISIBLE) {
+                tvH2VisionAnswer?.text = "🎯H2 ..."
+            }
         }
     }
 
