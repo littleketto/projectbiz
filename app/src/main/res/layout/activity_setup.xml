@@ -428,12 +428,45 @@
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 
-        <!-- Slot 3 & 4: Gemini 4 Hydrogen (Text-Only + Vision) -->
+        <!-- Slot 3: Groq 70B Dedicated Fast Slot -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:text="Tier 3 &amp; 4 — Gemini Hydrogen (gemini-4-hydrogen)"
+            android:text="Groq 70B (⚡G70 — Ultra Hızlı Metin)"
+            android:textColor="#FDE047"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <CheckBox
+            android:id="@+id/cbGroq70Enabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:checked="false"
+            android:text="⚡G70 Groq llama-3.3-70b-versatile Aktif"
+            android:textColor="#E2E8F0"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etGroq70ApiKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Groq API Key (gsk_...)"
+            android:inputType="textPassword"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <!-- Slot 4, 5, 6: Gemini 4 Hydrogen (Text-Low + Vision-Low + Vision-Med) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="Gemini Hydrogen — Ana HUD (gemini-4-hydrogen)"
             android:textColor="#38BDF8"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -444,7 +477,16 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:checked="true"
-            android:text="⚡H2 Hydrogen Sadece Metin (minimal thinking)"
+            android:text="⚡H2 Hydrogen Sadece Metin (low thinking)"
+            android:textColor="#E2E8F0"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/cbH2VisionLowEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="🎯H2-L Hydrogen Görselli Vision (low thinking)"
             android:textColor="#E2E8F0"
             android:textSize="12sp" />
 
@@ -453,7 +495,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:checked="true"
-            android:text="🎯H2 Hydrogen Görselli Vision (low thinking)"
+            android:text="🎯H2-M Hydrogen Görselli Vision (medium thinking)"
             android:textColor="#E2E8F0"
             android:textSize="12sp" />
 
@@ -477,6 +519,61 @@
             android:layout_marginTop="4dp"
             android:background="#1E293B"
             android:hint="Hydrogen API Key (boş = Tier 1/2 Gemini anahtarını kullanır)"
+            android:inputType="textPassword"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <!-- Standalone Independent HUDs (#2 H2-HIGH & #3 GEMINI NEON) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="BAĞIMSIZ EKSTRA HUD'LAR (Sadece Kendi SOR Butonuyla)"
+            android:textColor="#F59E0B"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <CheckBox
+            android:id="@+id/cbH2HighHudEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:checked="false"
+            android:text="HUD #2: 🔥 Hydrogen HIGH (Vision + high thinking, bağımsız)"
+            android:textColor="#FDE68A"
+            android:textSize="12sp" />
+
+        <CheckBox
+            android:id="@+id/cbNeonHudEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="false"
+            android:text="HUD #3: 💎 Gemini NEON (Vision + high thinking, bağımsız)"
+            android:textColor="#DDD6FE"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etNeonModel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Neon Model Adı (varsayılan: gemini-4-neon)"
+            android:inputType="textNoSuggestions"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etNeonApiKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Neon API Key (boş = Gemini anahtarını kullanır)"
             android:inputType="textPassword"
             android:padding="8dp"
             android:textColor="#F8FAFC"

@@ -31,7 +31,9 @@ import com.quizassistant.core.model.SourceType
 import com.quizassistant.core.telemetry.LatencyTracker
 import com.quizassistant.core.telemetry.LogTags
 import com.quizassistant.llm.LlmConfigStore
+import com.quizassistant.llm.LlmModelProfile
 import com.quizassistant.llm.MultiLlmRouter
+import com.quizassistant.overlay.MiniTriggerHud
 import com.quizassistant.overlay.OverlayManager
 import com.quizassistant.ui.SetupActivity
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +53,8 @@ class AssistantForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var overlayManager: OverlayManager
+    private lateinit var h2HighHud: MiniTriggerHud
+    private lateinit var neonHud: MiniTriggerHud
     private lateinit var screenCaptureManager: ScreenCaptureManager
     private lateinit var ocrStrategy: OcrQuestionStrategy
     private lateinit var orchestrator: WaterfallOrchestrator
@@ -64,8 +68,41 @@ class AssistantForegroundService : Service() {
         configStore = LlmConfigStore(applicationContext)
         overlayManager = OverlayManager(applicationContext)
         overlayManager.onManualTriggerClick = {
-            triggerManualCapture()
+            triggerManualMainCapture()
         }
+
+        h2HighHud = MiniTriggerHud(
+            context = applicationContext,
+            title = "🔥 H2-HIGH",
+            buttonLabel = "🔥 SOR",
+            accentColor = 0xFFD97706.toInt(),
+            initialX = 24,
+            initialY = 520
+        ).apply {
+            onTriggerClick = {
+                triggerIsolatedHudCapture(
+                    hud = this,
+                    profileProvider = { configStore.loadHydrogenHighProfile() }
+                )
+            }
+        }
+
+        neonHud = MiniTriggerHud(
+            context = applicationContext,
+            title = "💎 NEON",
+            buttonLabel = "💎 SOR",
+            accentColor = 0xFF7C3AED.toInt(),
+            initialX = 24,
+            initialY = 690
+        ).apply {
+            onTriggerClick = {
+                triggerIsolatedHudCapture(
+                    hud = this,
+                    profileProvider = { configStore.loadNeonProfile() }
+                )
+            }
+        }
+
         screenCaptureManager = ScreenCaptureManager(applicationContext)
         ocrStrategy = OcrQuestionStrategy(screenCaptureManager)
         llmRouter = MultiLlmRouter(configStore)
@@ -80,14 +117,14 @@ class AssistantForegroundService : Service() {
         observeOrchestratorOutputs()
     }
 
-    private fun triggerManualCapture() {
+    private fun triggerManualMainCapture() {
         if (!screenCaptureManager.isProjectionReady) {
             overlayManager.updateStatus("Önce 4. Plan C izni ver!")
             return
         }
         overlayManager.clearAnswers("MANUEL • Ekran okunuyor...")
         serviceScope.launch(Dispatchers.Default) {
-            val result = ocrStrategy.runOcrCycle(forceCapture = true)
+            val result = ocrStrategy.runOcrCycle(forceCapture = true, emitToWaterfall = false)
             if (result is CaptureResult.Success) {
                 handleCapturedQuestion(result.question)
             } else {
@@ -96,9 +133,55 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private fun triggerIsolatedHudCapture(
+        hud: MiniTriggerHud,
+        profileProvider: () -> LlmModelProfile
+    ) {
+        if (!screenCaptureManager.isProjectionReady) {
+            hud.setLoading("Önce 4. Plan C izni ver!")
+            return
+        }
+        val profile = profileProvider()
+        if (!profile.isUsable()) {
+            hud.setLoading("API anahtarı veya model eksik!")
+            return
+        }
+        hud.setLoading("Ekran okunuyor...")
+        serviceScope.launch(Dispatchers.Default) {
+            val result = ocrStrategy.runOcrCycle(forceCapture = true, emitToWaterfall = false)
+            if (result is CaptureResult.Success) {
+                hud.setLoading("Düşünüyor (${profile.thinkingLevel ?: "default"})...")
+                llmRouter.dispatchIsolatedProfile(serviceScope, profile, result.question) { answer ->
+                    hud.renderAnswer(answer)
+                }
+            } else {
+                hud.setLoading("Soru metni bulunamadı")
+            }
+        }
+    }
+
+    private fun syncStandaloneHuds() {
+        if (!isRunning) {
+            h2HighHud.hide()
+            neonHud.hide()
+            return
+        }
+        if (configStore.loadHydrogenHighProfile().enabled) {
+            h2HighHud.show()
+        } else {
+            h2HighHud.hide()
+        }
+        if (configStore.loadNeonProfile().enabled) {
+            neonHud.show()
+        } else {
+            neonHud.hide()
+        }
+    }
+
     private fun applyCaptureMode() {
         val manual = configStore.isManualTriggerMode()
         overlayManager.setManualMode(manual)
+        syncStandaloneHuds()
         if (manual) {
             orchestrator.stop()
             overlayManager.updateStatus("MANUEL • 🔍 SOR'a bas")
@@ -148,7 +231,7 @@ class AssistantForegroundService : Service() {
             "src=${question.source.label}"
         )
 
-        if (llmRouter.hasAnyUsableProfile()) {
+        if (llmRouter.hasAnyUsableMainProfile()) {
             overlayManager.clearAnswers("${question.source.label} • LLM Soruluyor...")
             llmRouter.dispatchQuestion(serviceScope, question) { llmAnswer ->
                 overlayManager.renderAnswer(llmAnswer)
@@ -312,6 +395,8 @@ class AssistantForegroundService : Service() {
                 LocalVpnService.stop(applicationContext)
                 screenCaptureManager.stopProjection()
                 isOcrProjectionReady = false
+                h2HighHud.hide()
+                neonHud.hide()
                 overlayManager.hide()
                 isRunning = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -423,6 +508,8 @@ class AssistantForegroundService : Service() {
         screenCaptureManager.stopProjection()
         isOcrProjectionReady = false
         LocalVpnService.stop(applicationContext)
+        h2HighHud.hide()
+        neonHud.hide()
         overlayManager.hide()
         isRunning = false
         serviceScope.cancel()

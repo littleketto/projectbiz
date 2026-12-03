@@ -82,7 +82,21 @@
         android:textSize="12sp"
         android:visibility="visible" />
 
-    <!-- Slot 3: Hydrogen Text-Only -->
+    <!-- Slot 3: Groq 70B Fast Text -->
+    <TextView
+        android:id="@+id/tvGroq70Answer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="⚡G70 ..."
+        android:textColor="#FDE047"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Slot 4: Hydrogen Text-Only (low) -->
     <TextView
         android:id="@+id/tvH2TextAnswer"
         android:layout_width="match_parent"
@@ -90,13 +104,26 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="⚡H2 Bekleniyor..."
+        android:text="⚡H2 ..."
         android:textColor="#38BDF8"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Slot 4: Hydrogen Vision -->
+    <!-- Slot 5: Hydrogen Vision (low) -->
+    <TextView
+        android:id="@+id/tvH2VisionLowAnswer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="🎯H2-L ..."
+        android:textColor="#A7F3D0"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- Slot 6: Hydrogen Vision (medium) -->
     <TextView
         android:id="@+id/tvH2VisionAnswer"
         android:layout_width="match_parent"
@@ -104,7 +131,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="2"
-        android:text="🎯H2 Bekleniyor..."
+        android:text="🎯H2-M ..."
         android:textColor="#C084FC"
         android:textSize="12sp"
         android:visibility="gone" />

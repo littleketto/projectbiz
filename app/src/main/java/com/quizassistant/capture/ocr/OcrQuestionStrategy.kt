@@ -56,7 +56,10 @@ class OcrQuestionStrategy(
         return _results.asSharedFlow()
     }
 
-    suspend fun runOcrCycle(forceCapture: Boolean): CaptureResult? {
+    suspend fun runOcrCycle(
+        forceCapture: Boolean,
+        emitToWaterfall: Boolean = true
+    ): CaptureResult? {
         if (!captureManager.isProjectionReady) return null
         // Pause background OCR while user is on our own SetupActivity to avoid wasted API calls
         if (!forceCapture && SetupActivity.isForeground) return null
@@ -88,7 +91,9 @@ class OcrQuestionStrategy(
                     )
                 )
                 val success = CaptureResult.Success(question = enrichedQuestion, captureDurationMs = totalOcrMs)
-                _results.tryEmit(success)
+                if (emitToWaterfall) {
+                    _results.tryEmit(success)
+                }
                 success
             } else {
                 LatencyTracker.endTrace(traceId, "PLAN_C_NO_TEXT", String.format(Locale.US, "ocr=%.2fms", totalOcrMs))
@@ -97,7 +102,9 @@ class OcrQuestionStrategy(
         } catch (e: Exception) {
             Log.e(LogTags.OCR, "ML Kit OCR failed", e)
             val err = CaptureResult.Error(SourceType.PLAN_C_OCR, e)
-            _results.tryEmit(err)
+            if (emitToWaterfall) {
+                _results.tryEmit(err)
+            }
             err
         } finally {
             bitmap.recycle()

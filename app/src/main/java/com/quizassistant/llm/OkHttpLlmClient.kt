@@ -281,18 +281,31 @@ class OkHttpLlmClient {
                         put("temperature", profile.temperature)
                         val isFast = profile.tier.isFastMode
                         val modelLower = profile.modelName.lowercase()
+                        val explicitLevel = profile.thinkingLevel
                         when {
-                            modelLower.contains("gemini-4") || modelLower.contains("hydrogen") -> {
-                                // Gemini 4 Hydrogen minimum supported thinkingLevel is "low" (MINIMAL returns 400)
-                                put("maxOutputTokens", if (isFast) 512 else 768)
+                            modelLower.contains("gemini-4") ||
+                                modelLower.contains("hydrogen") ||
+                                modelLower.contains("neon") -> {
+                                // Gemini 4 family supports low / medium / high (never minimal)
+                                val level = when (explicitLevel) {
+                                    "low", "medium", "high" -> explicitLevel
+                                    else -> if (isFast) "low" else "medium"
+                                }
+                                val outTokens = when (level) {
+                                    "high" -> maxOf(profile.maxTokens, 2048)
+                                    "medium" -> maxOf(profile.maxTokens, 768)
+                                    else -> maxOf(profile.maxTokens, 512)
+                                }
+                                put("maxOutputTokens", outTokens)
                                 put("thinkingConfig", buildJsonObject {
-                                    put("thinkingLevel", if (isFast) "low" else "medium")
+                                    put("thinkingLevel", level)
                                 })
                             }
                             modelLower.contains("gemini-3") -> {
-                                put("maxOutputTokens", if (isFast) profile.maxTokens else 640)
+                                val level = explicitLevel ?: if (isFast) "minimal" else "low"
+                                put("maxOutputTokens", if (level == "minimal") profile.maxTokens else maxOf(profile.maxTokens, 640))
                                 put("thinkingConfig", buildJsonObject {
-                                    put("thinkingLevel", if (isFast) "minimal" else "low")
+                                    put("thinkingLevel", level)
                                 })
                             }
                             modelLower.contains("gemini-2.5") -> {

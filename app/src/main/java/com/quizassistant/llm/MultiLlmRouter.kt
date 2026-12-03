@@ -1,44 +1,48 @@
 package com.quizassistant.llm
 
 import com.quizassistant.core.model.LlmAnswer
+import com.quizassistant.core.model.LlmTier
 import com.quizassistant.core.model.ParsedQuestion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Races all enabled LLM slots (up to 4: Fast, Accurate, Hydrogen-Text, Hydrogen-Vision)
- * in parallel over the shared [OkHttpLlmClient] connection pool.
- * - Cancels any in-flight previous question immediately when a new question arrives.
- * - Appends a verification checkmark (✓) when a Vision/Accurate tier confirms a Fast tier's answer.
+ * Manages parallel execution for:
+ *  - Main HUD (HUD #1): races enabled Main HUD slots (Slots 1..6) in parallel.
+ *  - Standalone HUD #2 (H2-HIGH) and HUD #3 (NEON): each runs in its own isolated job
+ *    so triggers NEVER interfere with or cancel each other!
  */
 class MultiLlmRouter(
     private val configStore: LlmConfigStore,
     private val client: OkHttpLlmClient = OkHttpLlmClient()
 ) {
-    private var activeQuestionJob: Job? = null
+    private var activeMainHudJob: Job? = null
+    private val isolatedJobs = ConcurrentHashMap<LlmTier, Job>()
 
     fun warmActiveConnections() {
         client.warmConnections(configStore.loadAllProfiles())
     }
 
-    fun hasAnyUsableProfile(): Boolean {
-        return configStore.loadAllProfiles().any { it.isUsable() }
+    fun hasAnyUsableMainProfile(): Boolean {
+        return configStore.loadMainHudProfiles().any { it.isUsable() }
     }
 
+    /** Dispatches ONLY to enabled Main HUD slots (never touches H2-HIGH or NEON). */
     fun dispatchQuestion(
         scope: CoroutineScope,
         question: ParsedQuestion,
         onAnswer: (LlmAnswer) -> Unit
     ) {
-        activeQuestionJob?.cancel()
+        activeMainHudJob?.cancel()
 
-        val activeProfiles = configStore.loadAllProfiles().filter { it.isUsable() }
+        val activeProfiles = configStore.loadMainHudProfiles().filter { it.isUsable() }
         if (activeProfiles.isEmpty()) return
 
-        activeQuestionJob = scope.launch(Dispatchers.IO) {
+        activeMainHudJob = scope.launch(Dispatchers.IO) {
             val latestFastNormalized = AtomicReference("")
 
             for (profile in activeProfiles) {
@@ -65,9 +69,32 @@ class MultiLlmRouter(
         }
     }
 
+    /**
+     * Dispatches to a SINGLE standalone HUD profile (e.g., HYDROGEN_HIGH or GEMINI_NEON)
+     * in complete isolation from Main HUD and other standalone HUDs.
+     */
+    fun dispatchIsolatedProfile(
+        scope: CoroutineScope,
+        profile: LlmModelProfile,
+        question: ParsedQuestion,
+        onAnswer: (LlmAnswer) -> Unit
+    ) {
+        isolatedJobs.remove(profile.tier)?.cancel()
+        if (!profile.isUsable()) return
+
+        val job = scope.launch(Dispatchers.IO) {
+            client.streamAnswer(profile, question).collect { ans ->
+                onAnswer(ans)
+            }
+        }
+        isolatedJobs[profile.tier] = job
+    }
+
     fun cancelActive() {
-        activeQuestionJob?.cancel()
-        activeQuestionJob = null
+        activeMainHudJob?.cancel()
+        activeMainHudJob = null
+        isolatedJobs.values.forEach { it.cancel() }
+        isolatedJobs.clear()
     }
 
     private fun normalizeForComparison(text: String): String {

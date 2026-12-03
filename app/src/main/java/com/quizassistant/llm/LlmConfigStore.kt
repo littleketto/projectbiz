@@ -4,12 +4,8 @@ import android.content.Context
 import com.quizassistant.core.model.LlmTier
 
 /**
- * Stores all 4 configurable LLM slots locally on device:
- *  - Slot 1: FAST (existing)
- *  - Slot 2: ACCURATE (existing)
- *  - Slot 3: HYDROGEN_TEXT (gemini-4-hydrogen, text-only, minimal thinking)
- *  - Slot 4: HYDROGEN_VISION (gemini-4-hydrogen, vision, low thinking)
- * API keys stay strictly on-device and are never committed to Git.
+ * Persists all Main HUD slots (1..6) and Standalone HUD profiles (H2-HIGH, NEON) on-device.
+ * API keys stay strictly in local SharedPreferences and are never committed to Git.
  */
 class LlmConfigStore(context: Context) {
 
@@ -27,34 +23,43 @@ class LlmConfigStore(context: Context) {
     fun loadAccurateProfile(): LlmModelProfile =
         loadProfile("accurate", LlmTier.ACCURATE, LlmModelProfile.geminiAccuratePreset())
 
+    fun loadGroq70bProfile(): LlmModelProfile =
+        loadProfile("groq70b", LlmTier.GROQ_70B, LlmModelProfile.groq70bSlotPreset())
+
     fun loadHydrogenTextProfile(): LlmModelProfile =
         loadProfile("h2_text", LlmTier.HYDROGEN_TEXT, LlmModelProfile.hydrogenTextPreset())
+
+    fun loadHydrogenVisionLowProfile(): LlmModelProfile =
+        loadProfile("h2_vision_low", LlmTier.HYDROGEN_VISION_LOW, LlmModelProfile.hydrogenVisionLowPreset())
 
     fun loadHydrogenVisionProfile(): LlmModelProfile =
         loadProfile("h2_vision", LlmTier.HYDROGEN_VISION, LlmModelProfile.hydrogenVisionPreset())
 
-    /**
-     * Loads all 4 slots. If a Gemini slot's API key is left blank, it inherits
-     * any saved Gemini key from Slot 1 or Slot 2 so the user doesn't have to paste it 4 times.
-     */
+    fun loadHydrogenHighProfile(): LlmModelProfile =
+        withInheritedGeminiKey(loadProfile("h2_high", LlmTier.HYDROGEN_HIGH, LlmModelProfile.hydrogenHighPreset()))
+
+    fun loadNeonProfile(): LlmModelProfile =
+        withInheritedGeminiKey(loadProfile("gemini_neon", LlmTier.GEMINI_NEON, LlmModelProfile.geminiNeonPreset()))
+
+    /** Returns only Main HUD slots (Slots 1..6) with shared Gemini key inheritance. */
+    fun loadMainHudProfiles(): List<LlmModelProfile> {
+        val raw = listOf(
+            loadFastProfile(),
+            loadAccurateProfile(),
+            loadGroq70bProfile(),
+            loadHydrogenTextProfile(),
+            loadHydrogenVisionLowProfile(),
+            loadHydrogenVisionProfile()
+        )
+        val sharedKey = findSharedGeminiKey(raw)
+        return raw.map { applySharedKey(it, sharedKey) }
+    }
+
+    /** Returns ALL profiles (Main HUD + Standalone HUD #2 & #3) for connection pre-warming. */
     fun loadAllProfiles(): List<LlmModelProfile> {
-        val fast = loadFastProfile()
-        val acc = loadAccurateProfile()
-        val h2Text = loadHydrogenTextProfile()
-        val h2Vision = loadHydrogenVisionProfile()
-
-        val sharedGeminiKey = listOf(fast, acc, h2Text, h2Vision)
-            .firstOrNull { it.protocol == ApiProtocol.GEMINI_NATIVE && it.apiKey.isNotBlank() }
-            ?.apiKey
-            .orEmpty()
-
-        return listOf(fast, acc, h2Text, h2Vision).map { p ->
-            if (p.protocol == ApiProtocol.GEMINI_NATIVE && p.apiKey.isBlank() && sharedGeminiKey.isNotBlank()) {
-                p.copy(apiKey = sharedGeminiKey)
-            } else {
-                p
-            }
-        }
+        val main = loadMainHudProfiles()
+        val standalone = listOf(loadHydrogenHighProfile(), loadNeonProfile())
+        return main + standalone
     }
 
     fun saveProfile(profile: LlmModelProfile) {
@@ -70,11 +75,41 @@ class LlmConfigStore(context: Context) {
             .apply()
     }
 
+    private fun withInheritedGeminiKey(profile: LlmModelProfile): LlmModelProfile {
+        if (profile.apiKey.isNotBlank()) return profile
+        val sharedKey = findSharedGeminiKey(
+            listOf(loadFastProfile(), loadAccurateProfile(), loadHydrogenTextProfile())
+        )
+        return applySharedKey(profile, sharedKey)
+    }
+
+    private fun findSharedGeminiKey(candidates: List<LlmModelProfile>): String {
+        return candidates
+            .firstOrNull { it.protocol == ApiProtocol.GEMINI_NATIVE && it.apiKey.isNotBlank() }
+            ?.apiKey
+            .orEmpty()
+    }
+
+    private fun applySharedKey(profile: LlmModelProfile, sharedGeminiKey: String): LlmModelProfile {
+        return if (profile.protocol == ApiProtocol.GEMINI_NATIVE &&
+            profile.apiKey.isBlank() &&
+            sharedGeminiKey.isNotBlank()
+        ) {
+            profile.copy(apiKey = sharedGeminiKey)
+        } else {
+            profile
+        }
+    }
+
     private fun prefixFor(tier: LlmTier): String = when (tier) {
         LlmTier.FAST -> "fast"
         LlmTier.ACCURATE -> "accurate"
+        LlmTier.GROQ_70B -> "groq70b"
         LlmTier.HYDROGEN_TEXT -> "h2_text"
+        LlmTier.HYDROGEN_VISION_LOW -> "h2_vision_low"
         LlmTier.HYDROGEN_VISION -> "h2_vision"
+        LlmTier.HYDROGEN_HIGH -> "h2_high"
+        LlmTier.GEMINI_NEON -> "gemini_neon"
     }
 
     private fun loadProfile(prefix: String, tier: LlmTier, fallback: LlmModelProfile): LlmModelProfile {
@@ -90,7 +125,9 @@ class LlmConfigStore(context: Context) {
             endpointUrl = prefs.getString("${prefix}_endpoint", fallback.endpointUrl).orEmpty(),
             modelName = prefs.getString("${prefix}_model", fallback.modelName).orEmpty(),
             apiKey = prefs.getString("${prefix}_key", "").orEmpty(),
-            sendImage = prefs.getBoolean("${prefix}_send_image", fallback.sendImage)
+            sendImage = prefs.getBoolean("${prefix}_send_image", fallback.sendImage),
+            thinkingLevel = fallback.thinkingLevel,
+            maxTokens = fallback.maxTokens
         )
     }
 }

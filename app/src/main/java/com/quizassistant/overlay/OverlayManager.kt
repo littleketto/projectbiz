@@ -37,7 +37,9 @@ class OverlayManager(private val context: Context) {
     private var tvLatency: TextView? = null
     private var tvFastAnswer: TextView? = null
     private var tvAccurateAnswer: TextView? = null
+    private var tvGroq70Answer: TextView? = null
     private var tvH2TextAnswer: TextView? = null
+    private var tvH2VisionLowAnswer: TextView? = null
     private var tvH2VisionAnswer: TextView? = null
     private var btnHudTrigger: TextView? = null
 
@@ -89,7 +91,9 @@ class OverlayManager(private val context: Context) {
                 tvLatency = view.findViewById(R.id.tvHudLatency)
                 tvFastAnswer = view.findViewById(R.id.tvFastAnswer)
                 tvAccurateAnswer = view.findViewById(R.id.tvAccurateAnswer)
+                tvGroq70Answer = view.findViewById(R.id.tvGroq70Answer)
                 tvH2TextAnswer = view.findViewById(R.id.tvH2TextAnswer)
+                tvH2VisionLowAnswer = view.findViewById(R.id.tvH2VisionLowAnswer)
                 tvH2VisionAnswer = view.findViewById(R.id.tvH2VisionAnswer)
                 btnHudTrigger = view.findViewById<TextView>(R.id.btnHudTrigger).apply {
                     visibility = if (isManualMode) View.VISIBLE else View.GONE
@@ -118,7 +122,9 @@ class OverlayManager(private val context: Context) {
                 tvLatency = null
                 tvFastAnswer = null
                 tvAccurateAnswer = null
+                tvGroq70Answer = null
                 tvH2TextAnswer = null
+                tvH2VisionLowAnswer = null
                 tvH2VisionAnswer = null
                 btnHudTrigger = null
                 isShowing = false
@@ -185,16 +191,29 @@ class OverlayManager(private val context: Context) {
                     tvAccurateAnswer?.text = "🎯 ${answer.answerText} $msTag"
                 }
 
+                LlmTier.GROQ_70B -> {
+                    tvGroq70Answer?.visibility = View.VISIBLE
+                    tvGroq70Answer?.text = "⚡G70 ${answer.answerText} $msTag"
+                    tvLatency?.text = String.format(Locale.US, "%.0f ms", answer.latencyMs)
+                }
+
                 LlmTier.HYDROGEN_TEXT -> {
                     tvH2TextAnswer?.visibility = View.VISIBLE
                     tvH2TextAnswer?.text = "⚡H2 ${answer.answerText} $msTag"
                     tvLatency?.text = String.format(Locale.US, "%.0f ms", answer.latencyMs)
                 }
 
+                LlmTier.HYDROGEN_VISION_LOW -> {
+                    tvH2VisionLowAnswer?.visibility = View.VISIBLE
+                    tvH2VisionLowAnswer?.text = "🎯H2-L ${answer.answerText} $msTag"
+                }
+
                 LlmTier.HYDROGEN_VISION -> {
                     tvH2VisionAnswer?.visibility = View.VISIBLE
-                    tvH2VisionAnswer?.text = "🎯H2 ${answer.answerText} $msTag"
+                    tvH2VisionAnswer?.text = "🎯H2-M ${answer.answerText} $msTag"
                 }
+
+                LlmTier.HYDROGEN_HIGH, LlmTier.GEMINI_NEON -> Unit
             }
             val uiMs = (SystemClock.elapsedRealtimeNanos() - dispatchStart) / 1_000_000.0
             LatencyTracker.markStage(
@@ -211,11 +230,17 @@ class OverlayManager(private val context: Context) {
             tvLatency?.text = "—"
             tvFastAnswer?.text = "⚡ ..."
             tvAccurateAnswer?.text = "🎯 ..."
+            if (tvGroq70Answer?.visibility == View.VISIBLE) {
+                tvGroq70Answer?.text = "⚡G70 ..."
+            }
             if (tvH2TextAnswer?.visibility == View.VISIBLE) {
                 tvH2TextAnswer?.text = "⚡H2 ..."
             }
+            if (tvH2VisionLowAnswer?.visibility == View.VISIBLE) {
+                tvH2VisionLowAnswer?.text = "🎯H2-L ..."
+            }
             if (tvH2VisionAnswer?.visibility == View.VISIBLE) {
-                tvH2VisionAnswer?.text = "🎯H2 ..."
+                tvH2VisionAnswer?.text = "🎯H2-M ..."
             }
         }
     }

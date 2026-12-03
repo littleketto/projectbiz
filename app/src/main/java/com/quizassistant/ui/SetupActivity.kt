@@ -55,10 +55,17 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var etAccModel: EditText
     private lateinit var etAccApiKey: EditText
     private lateinit var cbAccSendImage: CheckBox
+    private lateinit var cbGroq70Enabled: CheckBox
+    private lateinit var etGroq70ApiKey: EditText
     private lateinit var cbH2TextEnabled: CheckBox
+    private lateinit var cbH2VisionLowEnabled: CheckBox
     private lateinit var cbH2VisionEnabled: CheckBox
     private lateinit var etH2Model: EditText
     private lateinit var etH2ApiKey: EditText
+    private lateinit var cbH2HighHudEnabled: CheckBox
+    private lateinit var cbNeonHudEnabled: CheckBox
+    private lateinit var etNeonModel: EditText
+    private lateinit var etNeonApiKey: EditText
 
     private var fastProtocol: ApiProtocol = ApiProtocol.OPENAI_COMPATIBLE
     private var fastLabel: String = "Groq-8B"
@@ -122,10 +129,26 @@ class SetupActivity : AppCompatActivity() {
         etAccModel = findViewById(R.id.etAccModel)
         etAccApiKey = findViewById(R.id.etAccApiKey)
         cbAccSendImage = findViewById(R.id.cbAccSendImage)
+        cbGroq70Enabled = findViewById(R.id.cbGroq70Enabled)
+        etGroq70ApiKey = findViewById(R.id.etGroq70ApiKey)
         cbH2TextEnabled = findViewById(R.id.cbH2TextEnabled)
+        cbH2VisionLowEnabled = findViewById(R.id.cbH2VisionLowEnabled)
         cbH2VisionEnabled = findViewById(R.id.cbH2VisionEnabled)
         etH2Model = findViewById(R.id.etH2Model)
         etH2ApiKey = findViewById(R.id.etH2ApiKey)
+        cbH2HighHudEnabled = findViewById(R.id.cbH2HighHudEnabled)
+        cbNeonHudEnabled = findViewById(R.id.cbNeonHudEnabled)
+        etNeonModel = findViewById(R.id.etNeonModel)
+        etNeonApiKey = findViewById(R.id.etNeonApiKey)
+
+        cbH2HighHudEnabled.setOnCheckedChangeListener { _, _ ->
+            saveLlmProfiles()
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_SYNC_MANUAL_MODE)
+        }
+        cbNeonHudEnabled.setOnCheckedChangeListener { _, _ ->
+            saveLlmProfiles()
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_SYNC_MANUAL_MODE)
+        }
 
         loadLlmFieldsFromStore()
         setupPermissionButtons()
@@ -151,12 +174,26 @@ class SetupActivity : AppCompatActivity() {
         etAccApiKey.setText(acc.apiKey)
         cbAccSendImage.isChecked = acc.sendImage
 
+        val groq70 = configStore.loadGroq70bProfile()
+        cbGroq70Enabled.isChecked = groq70.enabled
+        etGroq70ApiKey.setText(groq70.apiKey)
+
         val h2Text = configStore.loadHydrogenTextProfile()
+        val h2VisionLow = configStore.loadHydrogenVisionLowProfile()
         val h2Vision = configStore.loadHydrogenVisionProfile()
         cbH2TextEnabled.isChecked = h2Text.enabled
+        cbH2VisionLowEnabled.isChecked = h2VisionLow.enabled
         cbH2VisionEnabled.isChecked = h2Vision.enabled
         etH2Model.setText(h2Text.modelName.ifBlank { "gemini-4-hydrogen" })
         etH2ApiKey.setText(h2Text.apiKey)
+
+        val h2High = configStore.loadHydrogenHighProfile()
+        cbH2HighHudEnabled.isChecked = h2High.enabled
+
+        val neon = configStore.loadNeonProfile()
+        cbNeonHudEnabled.isChecked = neon.enabled
+        etNeonModel.setText(neon.modelName.ifBlank { "gemini-4-neon" })
+        etNeonApiKey.setText(neon.apiKey)
     }
 
     private fun setupPermissionButtons() {
@@ -380,30 +417,46 @@ class SetupActivity : AppCompatActivity() {
             )
         )
 
+        configStore.saveProfile(
+            LlmModelProfile.groq70bSlotPreset(etGroq70ApiKey.text.toString().trim()).copy(
+                enabled = cbGroq70Enabled.isChecked
+            )
+        )
+
         val h2Model = etH2Model.text.toString().trim().ifBlank { "gemini-4-hydrogen" }
         val h2Key = etH2ApiKey.text.toString().trim()
         configStore.saveProfile(
-            LlmModelProfile(
-                tier = LlmTier.HYDROGEN_TEXT,
+            LlmModelProfile.hydrogenTextPreset(h2Key).copy(
                 enabled = cbH2TextEnabled.isChecked,
-                label = "H2-Text",
-                protocol = ApiProtocol.GEMINI_NATIVE,
-                endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
-                modelName = h2Model,
-                apiKey = h2Key,
-                sendImage = false
+                modelName = h2Model
             )
         )
         configStore.saveProfile(
-            LlmModelProfile(
-                tier = LlmTier.HYDROGEN_VISION,
+            LlmModelProfile.hydrogenVisionLowPreset(h2Key).copy(
+                enabled = cbH2VisionLowEnabled.isChecked,
+                modelName = h2Model
+            )
+        )
+        configStore.saveProfile(
+            LlmModelProfile.hydrogenVisionPreset(h2Key).copy(
                 enabled = cbH2VisionEnabled.isChecked,
-                label = "H2-Vision",
-                protocol = ApiProtocol.GEMINI_NATIVE,
-                endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
-                modelName = h2Model,
-                apiKey = h2Key,
-                sendImage = true
+                modelName = h2Model
+            )
+        )
+
+        configStore.saveProfile(
+            LlmModelProfile.hydrogenHighPreset(h2Key).copy(
+                enabled = cbH2HighHudEnabled.isChecked,
+                modelName = h2Model
+            )
+        )
+
+        val neonModel = etNeonModel.text.toString().trim().ifBlank { "gemini-4-neon" }
+        val neonKey = etNeonApiKey.text.toString().trim()
+        configStore.saveProfile(
+            LlmModelProfile.geminiNeonPreset(neonKey).copy(
+                enabled = cbNeonHudEnabled.isChecked,
+                modelName = neonModel
             )
         )
     }
