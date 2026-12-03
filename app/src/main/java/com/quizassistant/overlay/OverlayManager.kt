@@ -39,6 +39,9 @@ class OverlayManager(private val context: Context) {
     private var tvAccurateAnswer: TextView? = null
     private var tvH2TextAnswer: TextView? = null
     private var tvH2VisionAnswer: TextView? = null
+    private var btnHudTrigger: TextView? = null
+
+    var onManualTriggerClick: (() -> Unit)? = null
 
     @Volatile
     var isShowing: Boolean = false
@@ -46,6 +49,10 @@ class OverlayManager(private val context: Context) {
 
     @Volatile
     var isTouchLocked: Boolean = false
+        private set
+
+    @Volatile
+    var isManualMode: Boolean = false
         private set
 
     @SuppressLint("ClickableViewAccessibility")
@@ -64,7 +71,7 @@ class OverlayManager(private val context: Context) {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                buildWindowFlags(touchLocked = isTouchLocked),
+                buildWindowFlags(touchLocked = isTouchLocked && !isManualMode),
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
@@ -84,6 +91,10 @@ class OverlayManager(private val context: Context) {
                 tvAccurateAnswer = view.findViewById(R.id.tvAccurateAnswer)
                 tvH2TextAnswer = view.findViewById(R.id.tvH2TextAnswer)
                 tvH2VisionAnswer = view.findViewById(R.id.tvH2VisionAnswer)
+                btnHudTrigger = view.findViewById<TextView>(R.id.btnHudTrigger).apply {
+                    visibility = if (isManualMode) View.VISIBLE else View.GONE
+                    setOnClickListener { onManualTriggerClick?.invoke() }
+                }
                 isShowing = true
                 Log.i(LogTags.OVERLAY, "Overlay HUD attached to WindowManager.")
             } catch (e: Exception) {
@@ -109,6 +120,7 @@ class OverlayManager(private val context: Context) {
                 tvAccurateAnswer = null
                 tvH2TextAnswer = null
                 tvH2VisionAnswer = null
+                btnHudTrigger = null
                 isShowing = false
                 Log.i(LogTags.OVERLAY, "Overlay HUD removed.")
             }
@@ -120,10 +132,30 @@ class OverlayManager(private val context: Context) {
         runOnMain {
             val view = hudView ?: return@runOnMain
             val params = layoutParams ?: return@runOnMain
-            params.flags = buildWindowFlags(touchLocked = locked)
+            params.flags = buildWindowFlags(touchLocked = locked && !isManualMode)
             windowManager.updateViewLayout(view, params)
-            tvStatus?.text = if (locked) "KİLİTLİ • Dokunma Geçer" else "AÇIK • Sürüklenebilir"
-            Log.i(LogTags.OVERLAY, "Overlay touchLocked=$locked")
+            tvStatus?.text = if (isManualMode) {
+                "MANUEL • 🔍 SOR'a bas"
+            } else if (locked) {
+                "KİLİTLİ • Dokunma Geçer"
+            } else {
+                "AÇIK • Sürüklenebilir"
+            }
+            Log.i(LogTags.OVERLAY, "Overlay touchLocked=$locked manualMode=$isManualMode")
+        }
+    }
+
+    fun setManualMode(enabled: Boolean) {
+        isManualMode = enabled
+        runOnMain {
+            btnHudTrigger?.visibility = if (enabled) View.VISIBLE else View.GONE
+            val view = hudView ?: return@runOnMain
+            val params = layoutParams ?: return@runOnMain
+            // In manual mode, keep HUD touchable so the 🔍 SOR button is always clickable
+            params.flags = buildWindowFlags(touchLocked = isTouchLocked && !enabled)
+            windowManager.updateViewLayout(view, params)
+            tvStatus?.text = if (enabled) "MANUEL • 🔍 SOR'a bas" else "OTOMATİK • Aktif"
+            Log.i(LogTags.OVERLAY, "Overlay manualMode=$enabled")
         }
     }
 

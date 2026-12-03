@@ -54,16 +54,21 @@ class AssistantForegroundService : Service() {
     private lateinit var screenCaptureManager: ScreenCaptureManager
     private lateinit var ocrStrategy: OcrQuestionStrategy
     private lateinit var orchestrator: WaterfallOrchestrator
+    private lateinit var configStore: LlmConfigStore
     private lateinit var llmRouter: MultiLlmRouter
     private var collectorJob: Job? = null
     private var stateObserverJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
+        configStore = LlmConfigStore(applicationContext)
         overlayManager = OverlayManager(applicationContext)
+        overlayManager.onManualTriggerClick = {
+            triggerManualCapture()
+        }
         screenCaptureManager = ScreenCaptureManager(applicationContext)
         ocrStrategy = OcrQuestionStrategy(screenCaptureManager)
-        llmRouter = MultiLlmRouter(LlmConfigStore(applicationContext))
+        llmRouter = MultiLlmRouter(configStore)
         orchestrator = WaterfallOrchestrator(
             strategies = listOf(
                 NetworkQuestionStrategy(applicationContext),
@@ -73,6 +78,33 @@ class AssistantForegroundService : Service() {
         )
         ensureNotificationChannel()
         observeOrchestratorOutputs()
+    }
+
+    private fun triggerManualCapture() {
+        if (!screenCaptureManager.isProjectionReady) {
+            overlayManager.updateStatus("Önce 4. Plan C izni ver!")
+            return
+        }
+        overlayManager.clearAnswers("MANUEL • Ekran okunuyor...")
+        serviceScope.launch(Dispatchers.Default) {
+            val result = ocrStrategy.runOcrCycle(forceCapture = true)
+            if (result is CaptureResult.Success) {
+                handleCapturedQuestion(result.question)
+            } else {
+                overlayManager.updateStatus("MANUEL • Soru metni bulunamadı")
+            }
+        }
+    }
+
+    private fun applyCaptureMode() {
+        val manual = configStore.isManualTriggerMode()
+        overlayManager.setManualMode(manual)
+        if (manual) {
+            orchestrator.stop()
+            overlayManager.updateStatus("MANUEL • 🔍 SOR'a bas")
+        } else {
+            orchestrator.start(serviceScope)
+        }
     }
 
     private fun observeOrchestratorOutputs() {
@@ -160,9 +192,15 @@ class AssistantForegroundService : Service() {
                 isRunning = shown
                 if (shown) {
                     llmRouter.warmActiveConnections()
-                    orchestrator.start(serviceScope)
+                    applyCaptureMode()
                 } else {
                     stopSelf()
+                }
+            }
+
+            ACTION_SYNC_MANUAL_MODE -> {
+                if (overlayManager.isShowing) {
+                    applyCaptureMode()
                 }
             }
 
@@ -214,7 +252,7 @@ class AssistantForegroundService : Service() {
                     if (ok) {
                         overlayManager.updateStatus("Plan C (OCR) Hazır")
                         llmRouter.warmActiveConnections()
-                        orchestrator.start(serviceScope)
+                        applyCaptureMode()
                     }
                 }
             }
@@ -410,6 +448,7 @@ class AssistantForegroundService : Service() {
         const val ACTION_TEST_PLAN_C_OCR = "com.quizassistant.action.TEST_PLAN_C_OCR"
         const val ACTION_WARM_LLM = "com.quizassistant.action.WARM_LLM"
         const val ACTION_TEST_LIVE_LLM = "com.quizassistant.action.TEST_LIVE_LLM"
+        const val ACTION_SYNC_MANUAL_MODE = "com.quizassistant.action.SYNC_MANUAL_MODE"
 
         const val EXTRA_TARGET_PACKAGE = "extra_target_package"
         const val EXTRA_PROJECTION_CODE = "extra_projection_code"
@@ -450,7 +489,8 @@ class AssistantForegroundService : Service() {
                 action == ACTION_TEST_PLAN_A_OPEN_ENDED ||
                 action == ACTION_TEST_PLAN_A_TLS ||
                 action == ACTION_TEST_PLAN_C_OCR ||
-                action == ACTION_WARM_LLM
+                action == ACTION_WARM_LLM ||
+                action == ACTION_SYNC_MANUAL_MODE
 
             if (backgroundSafe) {
                 context.startService(intent)

@@ -41,6 +41,7 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var tvOcrStatus: TextView
     private lateinit var tvServiceStatus: TextView
     private lateinit var btnToggleTouchLock: Button
+    private lateinit var cbManualTriggerMode: CheckBox
     private lateinit var etTargetPackage: EditText
 
     // Phase 5: Dual-LLM config fields
@@ -103,7 +104,14 @@ class SetupActivity : AppCompatActivity() {
         tvOcrStatus = findViewById(R.id.tvOcrStatus)
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
         btnToggleTouchLock = findViewById(R.id.btnToggleTouchLock)
+        cbManualTriggerMode = findViewById(R.id.cbManualTriggerMode)
         etTargetPackage = findViewById(R.id.etTargetPackage)
+
+        cbManualTriggerMode.isChecked = configStore.isManualTriggerMode()
+        cbManualTriggerMode.setOnCheckedChangeListener { _, isChecked ->
+            configStore.setManualTriggerMode(isChecked)
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_SYNC_MANUAL_MODE)
+        }
 
         etFastEndpoint = findViewById(R.id.etFastEndpoint)
         etFastModel = findViewById(R.id.etFastModel)

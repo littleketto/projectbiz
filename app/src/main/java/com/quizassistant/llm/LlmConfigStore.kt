@@ -15,6 +15,12 @@ class LlmConfigStore(context: Context) {
 
     private val prefs = context.getSharedPreferences("quiz_llm_profiles", Context.MODE_PRIVATE)
 
+    fun isManualTriggerMode(): Boolean = prefs.getBoolean("manual_trigger_mode", false)
+
+    fun setManualTriggerMode(enabled: Boolean) {
+        prefs.edit().putBoolean("manual_trigger_mode", enabled).apply()
+    }
+
     fun loadFastProfile(): LlmModelProfile =
         loadProfile("fast", LlmTier.FAST, LlmModelProfile.groqFastPreset())
 

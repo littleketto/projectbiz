@@ -158,6 +158,18 @@
             android:layout_marginTop="6dp"
             android:text="HUD Dokunma Kilidi: AÇIK" />
 
+        <CheckBox
+            android:id="@+id/cbManualTriggerMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#1E293B"
+            android:padding="10dp"
+            android:text="Manuel Tetikleme Modu (Sadece HUD'daki '🔍 SOR' butonuna basınca sor — Kota Korur)"
+            android:textColor="#38BDF8"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <!-- Phase 2: Plan A VPN Section -->
         <TextView
             android:layout_width="match_parent"
