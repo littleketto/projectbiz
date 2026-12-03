@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Quiz Assistant</string>
+    <string name="accessibility_service_description">Soruları salt-okunur olarak okumak için kullanılır. Otomatik tıklama kesinlikle yapılmaz.</string>
+    <string name="notification_channel_name">Quiz Assistant Motoru</string>
+    <string name="notification_title">Quiz Assistant Aktif</string>
+    <string name="notification_text">Yüzen HUD hazır. Otomatik tıklama kapalı.</string>
+</resources>

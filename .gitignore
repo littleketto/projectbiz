@@ -1,0 +1,20 @@
+# Gradle & Build outputs
+.gradle/
+build/
+app/build/
+captures/
+.cxx/
+
+# Local configuration & secrets (NEVER commit API keys or SDK paths)
+local.properties
+*.keystore
+*.jks
+secrets.properties
+.env
+
+# IDE files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+*.hprof
