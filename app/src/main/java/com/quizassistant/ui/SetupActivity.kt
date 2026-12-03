@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.quizassistant.R
+import com.quizassistant.capture.accessibility.AccessibilityCaptureBus
 import com.quizassistant.capture.network.NetworkCaptureBus
 import com.quizassistant.engine.AssistantForegroundService
 
@@ -29,6 +30,7 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var tvOverlayPermStatus: TextView
     private lateinit var tvNotifPermStatus: TextView
     private lateinit var tvVpnStatus: TextView
+    private lateinit var tvA11yStatus: TextView
     private lateinit var tvServiceStatus: TextView
     private lateinit var btnToggleTouchLock: Button
     private lateinit var etTargetPackage: EditText
@@ -55,9 +57,14 @@ class SetupActivity : AppCompatActivity() {
         tvOverlayPermStatus = findViewById(R.id.tvOverlayPermStatus)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
         tvVpnStatus = findViewById(R.id.tvVpnStatus)
+        tvA11yStatus = findViewById(R.id.tvA11yStatus)
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
         btnToggleTouchLock = findViewById(R.id.btnToggleTouchLock)
         etTargetPackage = findViewById(R.id.etTargetPackage)
+
+        findViewById<Button>(R.id.btnOpenA11ySettings).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
 
         findViewById<Button>(R.id.btnGrantOverlay).setOnClickListener {
             val intent = Intent(
@@ -80,7 +87,12 @@ class SetupActivity : AppCompatActivity() {
                 Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_START)
+            val targetPkg = etTargetPackage.text?.toString()?.trim().orEmpty()
+            AssistantForegroundService.sendAction(
+                this,
+                AssistantForegroundService.ACTION_START,
+                targetPackage = targetPkg
+            )
             tvServiceStatus.postDelayed({ refreshStatus() }, 200)
         }
 
@@ -186,6 +198,12 @@ class SetupActivity : AppCompatActivity() {
             "Plan A (VPN): 🟢 AKTİF (${NetworkCaptureBus.targetPackageName.ifBlank { "Self-Test" }})"
         } else {
             "Plan A (VPN): ⚪ KAPALI"
+        }
+
+        tvA11yStatus.text = if (AccessibilityCaptureBus.isServiceConnected) {
+            "Plan B (Accessibility): 🟢 BAĞLI (Salt-Okunur)"
+        } else {
+            "Plan B (Accessibility): ❌ KAPALI"
         }
 
         tvServiceStatus.text = if (AssistantForegroundService.isRunning) {

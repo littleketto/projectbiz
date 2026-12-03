@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Quiz Assistant — Faz 2 (Plan A VPN)"
+            android:text="Quiz Assistant — Faz 3 (Plan A + Plan B)"
             android:textColor="#F8FAFC"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Şelale Motoru: Plan A (VpnService) + Şeffaf HUD (Otomatik tıklama KAPALI)"
+            android:text="Şelale: Plan A (VPN) → Plan B (Accessibility) | Otomatik tıklama KAPALI"
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 
@@ -63,6 +63,16 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvA11yStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="Plan B (Accessibility): Kontrol ediliyor..."
+                android:textColor="#FACC15"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/tvServiceStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -87,6 +97,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="2. Bildirim İznini Ver (Android 13)" />
+
+        <Button
+            android:id="@+id/btnOpenA11ySettings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="3. Plan B: Erişilebilirlik Servisini Aç (Salt-Okunur)" />
 
         <LinearLayout
             android:layout_width="match_parent"

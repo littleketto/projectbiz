@@ -13,6 +13,8 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.quizassistant.R
+import com.quizassistant.capture.accessibility.AccessibilityCaptureBus
+import com.quizassistant.capture.accessibility.AccessibilityQuestionStrategy
 import com.quizassistant.capture.network.LocalVpnService
 import com.quizassistant.capture.network.NetworkCaptureBus
 import com.quizassistant.capture.network.NetworkQuestionStrategy
@@ -30,11 +32,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
  * Persistent foreground service hosting the Overlay HUD and the WaterfallOrchestrator.
- * Keeps background capture & rendering alive on Redmi/MIUI Android 13 devices.
+ * Phase 3 wires Plan A (VPN) -> Plan B (AccessibilityNodeInfo) automatic cascade.
  */
 class AssistantForegroundService : Service() {
 
@@ -42,14 +45,15 @@ class AssistantForegroundService : Service() {
     private lateinit var overlayManager: OverlayManager
     private lateinit var orchestrator: WaterfallOrchestrator
     private var collectorJob: Job? = null
-    private var fallbackObserverJob: Job? = null
+    private var stateObserverJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         overlayManager = OverlayManager(applicationContext)
         orchestrator = WaterfallOrchestrator(
             strategies = listOf(
-                NetworkQuestionStrategy(applicationContext)
+                NetworkQuestionStrategy(applicationContext),
+                AccessibilityQuestionStrategy()
             )
         )
         ensureNotificationChannel()
@@ -65,12 +69,16 @@ class AssistantForegroundService : Service() {
                 } else {
                     "${question.questionText} (${question.options.size} şık)"
                 }
-                val totalMs = LatencyTracker.markStage(question.traceId, "ORCH_DISPATCH", "src=${question.source.label}")
+                val totalMs = LatencyTracker.markStage(
+                    question.traceId,
+                    "ORCH_DISPATCH",
+                    "src=${question.source.label}"
+                )
                 overlayManager.renderAnswer(
                     LlmAnswer(
                         traceId = question.traceId,
                         tier = LlmTier.FAST,
-                        modelLabel = "PLAN-A ${question.source.label}",
+                        modelLabel = question.source.label,
                         answerText = preview,
                         latencyMs = totalMs
                     )
@@ -80,22 +88,39 @@ class AssistantForegroundService : Service() {
                         traceId = question.traceId,
                         tier = LlmTier.ACCURATE,
                         modelLabel = "FORMAT",
-                        answerText = "Format: ${question.format.name} (Faz 5 LLM hazır)",
+                        answerText = "Kaynak: ${question.source.label} • ${question.format.name}",
                         latencyMs = totalMs
                     )
                 )
-                LatencyTracker.endTrace(question.traceId, "PHASE2_E2E", "captured_via=${question.source.label}")
+                LatencyTracker.endTrace(
+                    question.traceId,
+                    "CAPTURE_E2E",
+                    "captured_via=${question.source.label}"
+                )
             }
         }
 
-        fallbackObserverJob?.cancel()
-        fallbackObserverJob = serviceScope.launch {
-            NetworkCaptureBus.results.collect { result ->
-                if (result is CaptureResult.FallbackRequired) {
-                    overlayManager.updateStatus(
-                        statusText = "VPN→Plan B (${result.reason.name})",
-                        latencyMs = result.elapsedMs
-                    )
+        stateObserverJob?.cancel()
+        stateObserverJob = serviceScope.launch {
+            launch {
+                orchestrator.activeSource.collect { source ->
+                    if (overlayManager.isShowing) {
+                        val label = when (source) {
+                            null -> "Şelale Beklemede"
+                            else -> "Aktif: ${source.label}"
+                        }
+                        overlayManager.updateStatus(label)
+                    }
+                }
+            }
+            launch {
+                merge(NetworkCaptureBus.results, AccessibilityCaptureBus.results).collect { result ->
+                    if (result is CaptureResult.FallbackRequired) {
+                        overlayManager.updateStatus(
+                            statusText = "${result.fromSource.label}→Sonraki (${result.reason.name})",
+                            latencyMs = result.elapsedMs
+                        )
+                    }
                 }
             }
         }
@@ -105,6 +130,8 @@ class AssistantForegroundService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 startInForeground()
+                val targetPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
+                AccessibilityCaptureBus.targetPackageName = targetPkg
                 val shown = overlayManager.show()
                 isRunning = shown
                 if (shown) {
@@ -120,12 +147,11 @@ class AssistantForegroundService : Service() {
                     isRunning = overlayManager.show()
                 }
                 val targetPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
+                AccessibilityCaptureBus.targetPackageName = targetPkg
                 LocalVpnService.start(applicationContext, targetPkg)
                 serviceScope.launch {
                     delay(200L) // Allow TUN establishment
                     orchestrator.start(serviceScope)
-                    val scopeLabel = targetPkg.ifBlank { "Self-Test" }
-                    overlayManager.updateStatus("Plan A VPN Aktif ($scopeLabel)")
                 }
             }
 
@@ -251,7 +277,7 @@ class AssistantForegroundService : Service() {
 
     override fun onDestroy() {
         collectorJob?.cancel()
-        fallbackObserverJob?.cancel()
+        stateObserverJob?.cancel()
         orchestrator.stop()
         LocalVpnService.stop(applicationContext)
         overlayManager.hide()
