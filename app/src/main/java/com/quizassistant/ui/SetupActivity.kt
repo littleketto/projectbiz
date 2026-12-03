@@ -2,8 +2,10 @@ package com.quizassistant.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -31,6 +33,7 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var tvNotifPermStatus: TextView
     private lateinit var tvVpnStatus: TextView
     private lateinit var tvA11yStatus: TextView
+    private lateinit var tvOcrStatus: TextView
     private lateinit var tvServiceStatus: TextView
     private lateinit var btnToggleTouchLock: Button
     private lateinit var etTargetPackage: EditText
@@ -50,6 +53,17 @@ class SetupActivity : AppCompatActivity() {
             refreshStatus()
         }
 
+    private val requestMediaProjection =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                AssistantForegroundService.sendMediaProjectionToken(this, result.resultCode, data)
+                tvOcrStatus.postDelayed({ refreshStatus() }, 300)
+            } else {
+                Toast.makeText(this, "Ekran yakalama (OCR) izni reddedildi.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_setup)
@@ -58,12 +72,30 @@ class SetupActivity : AppCompatActivity() {
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
         tvVpnStatus = findViewById(R.id.tvVpnStatus)
         tvA11yStatus = findViewById(R.id.tvA11yStatus)
+        tvOcrStatus = findViewById(R.id.tvOcrStatus)
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
         btnToggleTouchLock = findViewById(R.id.btnToggleTouchLock)
         etTargetPackage = findViewById(R.id.etTargetPackage)
 
         findViewById<Button>(R.id.btnOpenA11ySettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        findViewById<Button>(R.id.btnGrantMediaProjection).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val pm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            requestMediaProjection.launch(pm.createScreenCaptureIntent())
+        }
+
+        findViewById<Button>(R.id.btnTestPlanCOcr).setOnClickListener {
+            if (!AssistantForegroundService.isOcrProjectionReady) {
+                Toast.makeText(this, "Önce 4. Plan C ekran yakalama iznini verin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_C_OCR)
         }
 
         findViewById<Button>(R.id.btnGrantOverlay).setOnClickListener {
@@ -204,6 +236,12 @@ class SetupActivity : AppCompatActivity() {
             "Plan B (Accessibility): 🟢 BAĞLI (Salt-Okunur)"
         } else {
             "Plan B (Accessibility): ❌ KAPALI"
+        }
+
+        tvOcrStatus.text = if (AssistantForegroundService.isOcrProjectionReady) {
+            "Plan C (OCR / Ekran Yakalama): 🟢 HAZIR"
+        } else {
+            "Plan C (OCR / Ekran Yakalama): ⚪ KAPALI"
         }
 
         tvServiceStatus.text = if (AssistantForegroundService.isRunning) {

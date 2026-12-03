@@ -29,11 +29,11 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground Service hosting Overlay HUD & Waterfall Engine -->
+        <!-- Foreground Service hosting Overlay HUD, Waterfall Engine & MediaProjection -->
         <service
             android:name=".engine.AssistantForegroundService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|mediaProjection">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="real_time_overlay_quiz_assistant" />

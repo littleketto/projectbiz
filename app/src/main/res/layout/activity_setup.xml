@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Quiz Assistant — Faz 3 (Plan A + Plan B)"
+            android:text="Quiz Assistant — Faz 4 (Plan A + B + C)"
             android:textColor="#F8FAFC"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Şelale: Plan A (VPN) → Plan B (Accessibility) | Otomatik tıklama KAPALI"
+            android:text="Şelale: Plan A (VPN) → Plan B (A11Y) → Plan C (OCR) | Auto-click KAPALI"
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 
@@ -73,6 +73,16 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvOcrStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:text="Plan C (OCR / Ekran Yakalama): Kapalı"
+                android:textColor="#C084FC"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/tvServiceStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -104,6 +114,20 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="3. Plan B: Erişilebilirlik Servisini Aç (Salt-Okunur)" />
+
+        <Button
+            android:id="@+id/btnGrantMediaProjection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="4. Plan C: Ekran Yakalama İzni Ver (ML Kit OCR)" />
+
+        <Button
+            android:id="@+id/btnTestPlanCOcr"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Plan C Test: Şu Anki Ekranı OCR ile Oku (Gecikme Ölç)" />
 
         <LinearLayout
             android:layout_width="match_parent"

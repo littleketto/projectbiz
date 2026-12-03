@@ -1,5 +1,6 @@
 package com.quizassistant.engine
 
+import android.app.Activity
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,9 +20,12 @@ import com.quizassistant.capture.network.LocalVpnService
 import com.quizassistant.capture.network.NetworkCaptureBus
 import com.quizassistant.capture.network.NetworkQuestionStrategy
 import com.quizassistant.capture.network.NetworkSelfTest
+import com.quizassistant.capture.ocr.OcrQuestionStrategy
+import com.quizassistant.capture.ocr.ScreenCaptureManager
 import com.quizassistant.core.model.CaptureResult
 import com.quizassistant.core.model.LlmAnswer
 import com.quizassistant.core.model.LlmTier
+import com.quizassistant.core.model.ParsedQuestion
 import com.quizassistant.core.telemetry.LatencyTracker
 import com.quizassistant.core.telemetry.LogTags
 import com.quizassistant.overlay.OverlayManager
@@ -36,13 +40,15 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
- * Persistent foreground service hosting the Overlay HUD and the WaterfallOrchestrator.
- * Phase 3 wires Plan A (VPN) -> Plan B (AccessibilityNodeInfo) automatic cascade.
+ * Persistent foreground service hosting the Overlay HUD and the 3-tier WaterfallOrchestrator:
+ *   Plan A (VPN) -> Plan B (AccessibilityNodeInfo) -> Plan C (MediaProjection + ML Kit OCR)
  */
 class AssistantForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var overlayManager: OverlayManager
+    private lateinit var screenCaptureManager: ScreenCaptureManager
+    private lateinit var ocrStrategy: OcrQuestionStrategy
     private lateinit var orchestrator: WaterfallOrchestrator
     private var collectorJob: Job? = null
     private var stateObserverJob: Job? = null
@@ -50,10 +56,13 @@ class AssistantForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         overlayManager = OverlayManager(applicationContext)
+        screenCaptureManager = ScreenCaptureManager(applicationContext)
+        ocrStrategy = OcrQuestionStrategy(screenCaptureManager)
         orchestrator = WaterfallOrchestrator(
             strategies = listOf(
                 NetworkQuestionStrategy(applicationContext),
-                AccessibilityQuestionStrategy()
+                AccessibilityQuestionStrategy(),
+                ocrStrategy
             )
         )
         ensureNotificationChannel()
@@ -64,39 +73,7 @@ class AssistantForegroundService : Service() {
         collectorJob?.cancel()
         collectorJob = serviceScope.launch {
             orchestrator.questions.collect { question ->
-                val preview = if (question.options.isEmpty()) {
-                    "[${question.format.name}] ${question.questionText}"
-                } else {
-                    "${question.questionText} (${question.options.size} şık)"
-                }
-                val totalMs = LatencyTracker.markStage(
-                    question.traceId,
-                    "ORCH_DISPATCH",
-                    "src=${question.source.label}"
-                )
-                overlayManager.renderAnswer(
-                    LlmAnswer(
-                        traceId = question.traceId,
-                        tier = LlmTier.FAST,
-                        modelLabel = question.source.label,
-                        answerText = preview,
-                        latencyMs = totalMs
-                    )
-                )
-                overlayManager.renderAnswer(
-                    LlmAnswer(
-                        traceId = question.traceId,
-                        tier = LlmTier.ACCURATE,
-                        modelLabel = "FORMAT",
-                        answerText = "Kaynak: ${question.source.label} • ${question.format.name}",
-                        latencyMs = totalMs
-                    )
-                )
-                LatencyTracker.endTrace(
-                    question.traceId,
-                    "CAPTURE_E2E",
-                    "captured_via=${question.source.label}"
-                )
+                displayCapturedQuestion(question)
             }
         }
 
@@ -126,10 +103,46 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private fun displayCapturedQuestion(question: ParsedQuestion) {
+        val preview = if (question.options.isEmpty()) {
+            "[${question.format.name}] ${question.questionText}"
+        } else {
+            "${question.questionText} (${question.options.size} şık)"
+        }
+        val totalMs = LatencyTracker.markStage(
+            question.traceId,
+            "ORCH_DISPATCH",
+            "src=${question.source.label}"
+        )
+        overlayManager.renderAnswer(
+            LlmAnswer(
+                traceId = question.traceId,
+                tier = LlmTier.FAST,
+                modelLabel = question.source.label,
+                answerText = preview,
+                latencyMs = totalMs
+            )
+        )
+        overlayManager.renderAnswer(
+            LlmAnswer(
+                traceId = question.traceId,
+                tier = LlmTier.ACCURATE,
+                modelLabel = "FORMAT",
+                answerText = "Kaynak: ${question.source.label} • ${question.format.name}",
+                latencyMs = totalMs
+            )
+        )
+        LatencyTracker.endTrace(
+            question.traceId,
+            "CAPTURE_E2E",
+            "captured_via=${question.source.label}"
+        )
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
-                startInForeground()
+                startInForeground(includeMediaProjection = screenCaptureManager.isProjectionReady)
                 val targetPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
                 AccessibilityCaptureBus.targetPackageName = targetPkg
                 val shown = overlayManager.show()
@@ -141,8 +154,37 @@ class AssistantForegroundService : Service() {
                 }
             }
 
+            ACTION_INIT_MEDIA_PROJECTION -> {
+                val resultCode = intent.getIntExtra(EXTRA_PROJECTION_CODE, Activity.RESULT_CANCELED)
+                @Suppress("DEPRECATION")
+                val resultData = intent.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
+                startInForeground(includeMediaProjection = true)
+                if (!overlayManager.isShowing) {
+                    isRunning = overlayManager.show()
+                }
+                if (resultCode == Activity.RESULT_OK && resultData != null) {
+                    val ok = screenCaptureManager.startProjection(resultCode, resultData)
+                    isOcrProjectionReady = ok
+                    if (ok) {
+                        overlayManager.updateStatus("Plan C (OCR) Hazır")
+                        orchestrator.start(serviceScope)
+                    }
+                }
+            }
+
+            ACTION_TEST_PLAN_C_OCR -> {
+                serviceScope.launch(Dispatchers.Default) {
+                    val result = ocrStrategy.runOcrCycle(forceCapture = true)
+                    if (result is CaptureResult.Success) {
+                        displayCapturedQuestion(result.question)
+                    } else {
+                        overlayManager.updateStatus("Plan C OCR: Metin bulunamadı")
+                    }
+                }
+            }
+
             ACTION_START_VPN_MONITOR -> {
-                startInForeground()
+                startInForeground(includeMediaProjection = screenCaptureManager.isProjectionReady)
                 if (!overlayManager.isShowing) {
                     isRunning = overlayManager.show()
                 }
@@ -150,7 +192,7 @@ class AssistantForegroundService : Service() {
                 AccessibilityCaptureBus.targetPackageName = targetPkg
                 LocalVpnService.start(applicationContext, targetPkg)
                 serviceScope.launch {
-                    delay(200L) // Allow TUN establishment
+                    delay(200L)
                     orchestrator.start(serviceScope)
                 }
             }
@@ -181,6 +223,8 @@ class AssistantForegroundService : Service() {
             ACTION_STOP -> {
                 orchestrator.stop()
                 LocalVpnService.stop(applicationContext)
+                screenCaptureManager.stopProjection()
+                isOcrProjectionReady = false
                 overlayManager.hide()
                 isRunning = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -202,7 +246,7 @@ class AssistantForegroundService : Service() {
 
     private fun runDualSlotLatencySimulation() {
         if (!overlayManager.isShowing) {
-            startInForeground()
+            startInForeground(includeMediaProjection = screenCaptureManager.isProjectionReady)
             if (!overlayManager.show()) return
             isRunning = true
         }
@@ -232,18 +276,26 @@ class AssistantForegroundService : Service() {
         }
     }
 
-    private fun startInForeground() {
+    private fun startInForeground(includeMediaProjection: Boolean) {
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val types = if (includeMediaProjection) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            startForeground(NOTIFICATION_ID, notification, types)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && includeMediaProjection) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        Log.i(LogTags.OVERLAY, "AssistantForegroundService running in foreground.")
+        Log.i(LogTags.OVERLAY, "AssistantForegroundService running (mediaProjection=$includeMediaProjection).")
     }
 
     private fun ensureNotificationChannel() {
@@ -279,6 +331,9 @@ class AssistantForegroundService : Service() {
         collectorJob?.cancel()
         stateObserverJob?.cancel()
         orchestrator.stop()
+        ocrStrategy.release()
+        screenCaptureManager.stopProjection()
+        isOcrProjectionReady = false
         LocalVpnService.stop(applicationContext)
         overlayManager.hide()
         isRunning = false
@@ -301,7 +356,12 @@ class AssistantForegroundService : Service() {
         const val ACTION_TEST_PLAN_A_JSON = "com.quizassistant.action.TEST_PLAN_A_JSON"
         const val ACTION_TEST_PLAN_A_OPEN_ENDED = "com.quizassistant.action.TEST_PLAN_A_OPEN_ENDED"
         const val ACTION_TEST_PLAN_A_TLS = "com.quizassistant.action.TEST_PLAN_A_TLS"
+        const val ACTION_INIT_MEDIA_PROJECTION = "com.quizassistant.action.INIT_MEDIA_PROJECTION"
+        const val ACTION_TEST_PLAN_C_OCR = "com.quizassistant.action.TEST_PLAN_C_OCR"
+
         const val EXTRA_TARGET_PACKAGE = "extra_target_package"
+        const val EXTRA_PROJECTION_CODE = "extra_projection_code"
+        const val EXTRA_PROJECTION_DATA = "extra_projection_data"
 
         @Volatile
         var isRunning: Boolean = false
@@ -309,6 +369,10 @@ class AssistantForegroundService : Service() {
 
         @Volatile
         var isTouchLocked: Boolean = false
+            private set
+
+        @Volatile
+        var isOcrProjectionReady: Boolean = false
             private set
 
         fun sendAction(context: Context, action: String, targetPackage: String = "") {
@@ -323,13 +387,23 @@ class AssistantForegroundService : Service() {
                 action == ACTION_STOP_VPN_MONITOR ||
                 action == ACTION_TEST_PLAN_A_JSON ||
                 action == ACTION_TEST_PLAN_A_OPEN_ENDED ||
-                action == ACTION_TEST_PLAN_A_TLS
+                action == ACTION_TEST_PLAN_A_TLS ||
+                action == ACTION_TEST_PLAN_C_OCR
 
             if (backgroundSafe) {
                 context.startService(intent)
             } else {
                 context.startForegroundService(intent)
             }
+        }
+
+        fun sendMediaProjectionToken(context: Context, resultCode: Int, data: Intent) {
+            val intent = Intent(context, AssistantForegroundService::class.java).apply {
+                action = ACTION_INIT_MEDIA_PROJECTION
+                putExtra(EXTRA_PROJECTION_CODE, resultCode)
+                putExtra(EXTRA_PROJECTION_DATA, data)
+            }
+            context.startForegroundService(intent)
         }
     }
 }
