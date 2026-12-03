@@ -26,8 +26,12 @@ import com.quizassistant.core.model.CaptureResult
 import com.quizassistant.core.model.LlmAnswer
 import com.quizassistant.core.model.LlmTier
 import com.quizassistant.core.model.ParsedQuestion
+import com.quizassistant.core.model.QuestionFormat
+import com.quizassistant.core.model.SourceType
 import com.quizassistant.core.telemetry.LatencyTracker
 import com.quizassistant.core.telemetry.LogTags
+import com.quizassistant.llm.LlmConfigStore
+import com.quizassistant.llm.MultiLlmRouter
 import com.quizassistant.overlay.OverlayManager
 import com.quizassistant.ui.SetupActivity
 import kotlinx.coroutines.CoroutineScope
@@ -40,8 +44,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /**
- * Persistent foreground service hosting the Overlay HUD and the 3-tier WaterfallOrchestrator:
- *   Plan A (VPN) -> Plan B (AccessibilityNodeInfo) -> Plan C (MediaProjection + ML Kit OCR)
+ * Persistent foreground service hosting the complete ultra-low-latency pipeline:
+ *   Plan A (VPN) -> Plan B (Accessibility) -> Plan C (OCR) -> MultiLlmRouter (Fast ⚡ + Accurate 🎯) -> Overlay HUD
  */
 class AssistantForegroundService : Service() {
 
@@ -50,6 +54,7 @@ class AssistantForegroundService : Service() {
     private lateinit var screenCaptureManager: ScreenCaptureManager
     private lateinit var ocrStrategy: OcrQuestionStrategy
     private lateinit var orchestrator: WaterfallOrchestrator
+    private lateinit var llmRouter: MultiLlmRouter
     private var collectorJob: Job? = null
     private var stateObserverJob: Job? = null
 
@@ -58,6 +63,7 @@ class AssistantForegroundService : Service() {
         overlayManager = OverlayManager(applicationContext)
         screenCaptureManager = ScreenCaptureManager(applicationContext)
         ocrStrategy = OcrQuestionStrategy(screenCaptureManager)
+        llmRouter = MultiLlmRouter(LlmConfigStore(applicationContext))
         orchestrator = WaterfallOrchestrator(
             strategies = listOf(
                 NetworkQuestionStrategy(applicationContext),
@@ -73,7 +79,7 @@ class AssistantForegroundService : Service() {
         collectorJob?.cancel()
         collectorJob = serviceScope.launch {
             orchestrator.questions.collect { question ->
-                displayCapturedQuestion(question)
+                handleCapturedQuestion(question)
             }
         }
 
@@ -103,40 +109,45 @@ class AssistantForegroundService : Service() {
         }
     }
 
-    private fun displayCapturedQuestion(question: ParsedQuestion) {
-        val preview = if (question.options.isEmpty()) {
-            "[${question.format.name}] ${question.questionText}"
-        } else {
-            "${question.questionText} (${question.options.size} şık)"
-        }
+    private fun handleCapturedQuestion(question: ParsedQuestion) {
         val totalMs = LatencyTracker.markStage(
             question.traceId,
             "ORCH_DISPATCH",
             "src=${question.source.label}"
         )
-        overlayManager.renderAnswer(
-            LlmAnswer(
-                traceId = question.traceId,
-                tier = LlmTier.FAST,
-                modelLabel = question.source.label,
-                answerText = preview,
-                latencyMs = totalMs
+
+        if (llmRouter.hasAnyUsableProfile()) {
+            overlayManager.clearAnswers("${question.source.label} • LLM Soruluyor...")
+            llmRouter.dispatchQuestion(serviceScope, question) { llmAnswer ->
+                overlayManager.renderAnswer(llmAnswer)
+            }
+        } else {
+            // Fallback preview mode when no LLM API key is configured yet
+            val preview = if (question.options.isEmpty()) {
+                "[${question.format.name}] ${question.questionText}"
+            } else {
+                "${question.questionText} (${question.options.size} şık)"
+            }
+            overlayManager.renderAnswer(
+                LlmAnswer(
+                    traceId = question.traceId,
+                    tier = LlmTier.FAST,
+                    modelLabel = question.source.label,
+                    answerText = preview,
+                    latencyMs = totalMs
+                )
             )
-        )
-        overlayManager.renderAnswer(
-            LlmAnswer(
-                traceId = question.traceId,
-                tier = LlmTier.ACCURATE,
-                modelLabel = "FORMAT",
-                answerText = "Kaynak: ${question.source.label} • ${question.format.name}",
-                latencyMs = totalMs
+            overlayManager.renderAnswer(
+                LlmAnswer(
+                    traceId = question.traceId,
+                    tier = LlmTier.ACCURATE,
+                    modelLabel = "LLM",
+                    answerText = "API anahtarı girilmedi (Önizleme modu)",
+                    latencyMs = totalMs
+                )
             )
-        )
-        LatencyTracker.endTrace(
-            question.traceId,
-            "CAPTURE_E2E",
-            "captured_via=${question.source.label}"
-        )
+            LatencyTracker.endTrace(question.traceId, "CAPTURE_E2E", "preview_only=true")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,10 +159,45 @@ class AssistantForegroundService : Service() {
                 val shown = overlayManager.show()
                 isRunning = shown
                 if (shown) {
+                    llmRouter.warmActiveConnections()
                     orchestrator.start(serviceScope)
                 } else {
                     stopSelf()
                 }
+            }
+
+            ACTION_WARM_LLM -> {
+                llmRouter.warmActiveConnections()
+                overlayManager.updateStatus("LLM Bağlantısı Isıtıldı (Keep-Alive)")
+            }
+
+            ACTION_TEST_LIVE_LLM -> {
+                if (!overlayManager.isShowing) {
+                    startInForeground(includeMediaProjection = screenCaptureManager.isProjectionReady)
+                    isRunning = overlayManager.show()
+                }
+                val openEnded = intent.getBooleanExtra(EXTRA_OPEN_ENDED, false)
+                val traceId = LatencyTracker.startTrace(if (openEnded) "LIVE_LLM_OPEN" else "LIVE_LLM_MCQ")
+                val sampleQuestion = if (openEnded) {
+                    ParsedQuestion(
+                        traceId = traceId,
+                        rawText = "Türkiye Cumhuriyeti hangi yılda ilan edildi?",
+                        questionText = "Türkiye Cumhuriyeti hangi yılda ilan edildi?",
+                        options = emptyList(),
+                        format = QuestionFormat.NUMERIC,
+                        source = SourceType.SIMULATED
+                    )
+                } else {
+                    ParsedQuestion(
+                        traceId = traceId,
+                        rawText = "Güneş sistemindeki en büyük gezegen hangisidir?",
+                        questionText = "Güneş sistemindeki en büyük gezegen hangisidir?",
+                        options = listOf("Mars", "Jüpiter", "Satürn", "Venüs"),
+                        format = QuestionFormat.MULTIPLE_CHOICE,
+                        source = SourceType.SIMULATED
+                    )
+                }
+                handleCapturedQuestion(sampleQuestion)
             }
 
             ACTION_INIT_MEDIA_PROJECTION -> {
@@ -167,6 +213,7 @@ class AssistantForegroundService : Service() {
                     isOcrProjectionReady = ok
                     if (ok) {
                         overlayManager.updateStatus("Plan C (OCR) Hazır")
+                        llmRouter.warmActiveConnections()
                         orchestrator.start(serviceScope)
                     }
                 }
@@ -176,7 +223,7 @@ class AssistantForegroundService : Service() {
                 serviceScope.launch(Dispatchers.Default) {
                     val result = ocrStrategy.runOcrCycle(forceCapture = true)
                     if (result is CaptureResult.Success) {
-                        displayCapturedQuestion(result.question)
+                        handleCapturedQuestion(result.question)
                     } else {
                         overlayManager.updateStatus("Plan C OCR: Metin bulunamadı")
                     }
@@ -191,6 +238,7 @@ class AssistantForegroundService : Service() {
                 val targetPkg = intent.getStringExtra(EXTRA_TARGET_PACKAGE).orEmpty()
                 AccessibilityCaptureBus.targetPackageName = targetPkg
                 LocalVpnService.start(applicationContext, targetPkg)
+                llmRouter.warmActiveConnections()
                 serviceScope.launch {
                     delay(200L)
                     orchestrator.start(serviceScope)
@@ -221,6 +269,7 @@ class AssistantForegroundService : Service() {
             }
 
             ACTION_STOP -> {
+                llmRouter.cancelActive()
                 orchestrator.stop()
                 LocalVpnService.stop(applicationContext)
                 screenCaptureManager.stopProjection()
@@ -328,6 +377,7 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        llmRouter.cancelActive()
         collectorJob?.cancel()
         stateObserverJob?.cancel()
         orchestrator.stop()
@@ -358,10 +408,13 @@ class AssistantForegroundService : Service() {
         const val ACTION_TEST_PLAN_A_TLS = "com.quizassistant.action.TEST_PLAN_A_TLS"
         const val ACTION_INIT_MEDIA_PROJECTION = "com.quizassistant.action.INIT_MEDIA_PROJECTION"
         const val ACTION_TEST_PLAN_C_OCR = "com.quizassistant.action.TEST_PLAN_C_OCR"
+        const val ACTION_WARM_LLM = "com.quizassistant.action.WARM_LLM"
+        const val ACTION_TEST_LIVE_LLM = "com.quizassistant.action.TEST_LIVE_LLM"
 
         const val EXTRA_TARGET_PACKAGE = "extra_target_package"
         const val EXTRA_PROJECTION_CODE = "extra_projection_code"
         const val EXTRA_PROJECTION_DATA = "extra_projection_data"
+        const val EXTRA_OPEN_ENDED = "extra_open_ended"
 
         @Volatile
         var isRunning: Boolean = false
@@ -375,11 +428,19 @@ class AssistantForegroundService : Service() {
         var isOcrProjectionReady: Boolean = false
             private set
 
-        fun sendAction(context: Context, action: String, targetPackage: String = "") {
+        fun sendAction(
+            context: Context,
+            action: String,
+            targetPackage: String = "",
+            openEnded: Boolean = false
+        ) {
             val intent = Intent(context, AssistantForegroundService::class.java).apply {
                 this.action = action
                 if (targetPackage.isNotBlank()) {
                     putExtra(EXTRA_TARGET_PACKAGE, targetPackage)
+                }
+                if (openEnded) {
+                    putExtra(EXTRA_OPEN_ENDED, true)
                 }
             }
             val backgroundSafe = action == ACTION_STOP ||
@@ -388,7 +449,8 @@ class AssistantForegroundService : Service() {
                 action == ACTION_TEST_PLAN_A_JSON ||
                 action == ACTION_TEST_PLAN_A_OPEN_ENDED ||
                 action == ACTION_TEST_PLAN_A_TLS ||
-                action == ACTION_TEST_PLAN_C_OCR
+                action == ACTION_TEST_PLAN_C_OCR ||
+                action == ACTION_WARM_LLM
 
             if (backgroundSafe) {
                 context.startService(intent)

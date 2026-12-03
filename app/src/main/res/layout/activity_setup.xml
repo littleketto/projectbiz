@@ -13,7 +13,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Quiz Assistant — Faz 4 (Plan A + B + C)"
+            android:text="Quiz Assistant — Faz 5 (Tam Sistem)"
             android:textColor="#F8FAFC"
             android:textSize="20sp"
             android:textStyle="bold" />
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Şelale: Plan A (VPN) → Plan B (A11Y) → Plan C (OCR) | Auto-click KAPALI"
+            android:text="VPN → A11Y → OCR → Paralel Çoklu-LLM (⚡+🎯) → HUD | Auto-click KAPALI"
             android:textColor="#94A3B8"
             android:textSize="12sp" />
 
@@ -230,6 +230,202 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="Faz 1 Test: Çift-Slot HUD Simülasyonu" />
+
+        <!-- Phase 5: Multi-LLM (Fast + Accurate) Configuration -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="FAZ 5 — Çoklu-LLM (⚡ Hızlı + 🎯 Doğrulayıcı)"
+            android:textColor="#4ADE80"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <!-- Tier 1: FAST -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Tier 1 (⚡ Hızlı Model)"
+            android:textColor="#E2E8F0"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnFastPresetGroq"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Groq 8B"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnFastPresetGemini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Gemini Lite"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etFastEndpoint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 1 Endpoint URL"
+            android:inputType="textUri"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etFastModel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 1 Model Adı (örn. llama-3.1-8b-instant)"
+            android:inputType="textNoSuggestions"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etFastApiKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 1 API Key (sadece telefonda saklanır)"
+            android:inputType="textPassword"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <!-- Tier 2: ACCURATE (Optional Verifier) -->
+        <CheckBox
+            android:id="@+id/cbAccurateEnabled"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Tier 2 (🎯 Paralel Doğrulayıcı Model) Aktif"
+            android:textColor="#E2E8F0"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnAccPresetGemini"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Gemini Flash"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnAccPresetGroq70"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Groq 70B"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btnAccPresetOpenAi"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="GPT-4o-mini"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etAccEndpoint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 2 Endpoint URL"
+            android:inputType="textUri"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etAccModel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 2 Model Adı"
+            android:inputType="textNoSuggestions"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/etAccApiKey"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#1E293B"
+            android:hint="Tier 2 API Key (sadece telefonda saklanır)"
+            android:inputType="textPassword"
+            android:padding="8dp"
+            android:textColor="#F8FAFC"
+            android:textColorHint="#64748B"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnSaveAndWarmLlm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="LLM Ayarlarını Kaydet &amp; Bağlantıyı Isıt (Pre-Warm)" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnTestLiveLlmMcq"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Canlı Test: Şıklı"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnTestLiveLlmOpen"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:text="Canlı Test: Açık Uçlu"
+                android:textSize="12sp" />
+        </LinearLayout>
 
     </LinearLayout>
 </ScrollView>

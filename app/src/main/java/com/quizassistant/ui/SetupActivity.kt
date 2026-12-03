@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
@@ -21,11 +22,15 @@ import androidx.core.content.ContextCompat
 import com.quizassistant.R
 import com.quizassistant.capture.accessibility.AccessibilityCaptureBus
 import com.quizassistant.capture.network.NetworkCaptureBus
+import com.quizassistant.core.model.LlmTier
 import com.quizassistant.engine.AssistantForegroundService
+import com.quizassistant.llm.ApiProtocol
+import com.quizassistant.llm.LlmConfigStore
+import com.quizassistant.llm.LlmModelProfile
 
 /**
- * Minimal setup & permission control dashboard.
- * Heavy UI is intentionally avoided; all runtime work happens in background services.
+ * Minimal setup, permission, and Dual-LLM configuration dashboard.
+ * All runtime capture, LLM streaming, and HUD rendering happen in background services.
  */
 class SetupActivity : AppCompatActivity() {
 
@@ -37,6 +42,21 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var tvServiceStatus: TextView
     private lateinit var btnToggleTouchLock: Button
     private lateinit var etTargetPackage: EditText
+
+    // Phase 5: Dual-LLM config fields
+    private lateinit var configStore: LlmConfigStore
+    private lateinit var etFastEndpoint: EditText
+    private lateinit var etFastModel: EditText
+    private lateinit var etFastApiKey: EditText
+    private lateinit var cbAccurateEnabled: CheckBox
+    private lateinit var etAccEndpoint: EditText
+    private lateinit var etAccModel: EditText
+    private lateinit var etAccApiKey: EditText
+
+    private var fastProtocol: ApiProtocol = ApiProtocol.OPENAI_COMPATIBLE
+    private var fastLabel: String = "Groq-8B"
+    private var accProtocol: ApiProtocol = ApiProtocol.GEMINI_NATIVE
+    private var accLabel: String = "Gemini-Flash"
 
     private val requestNotifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -68,6 +88,8 @@ class SetupActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_setup)
 
+        configStore = LlmConfigStore(applicationContext)
+
         tvOverlayPermStatus = findViewById(R.id.tvOverlayPermStatus)
         tvNotifPermStatus = findViewById(R.id.tvNotifPermStatus)
         tvVpnStatus = findViewById(R.id.tvVpnStatus)
@@ -76,6 +98,54 @@ class SetupActivity : AppCompatActivity() {
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
         btnToggleTouchLock = findViewById(R.id.btnToggleTouchLock)
         etTargetPackage = findViewById(R.id.etTargetPackage)
+
+        etFastEndpoint = findViewById(R.id.etFastEndpoint)
+        etFastModel = findViewById(R.id.etFastModel)
+        etFastApiKey = findViewById(R.id.etFastApiKey)
+        cbAccurateEnabled = findViewById(R.id.cbAccurateEnabled)
+        etAccEndpoint = findViewById(R.id.etAccEndpoint)
+        etAccModel = findViewById(R.id.etAccModel)
+        etAccApiKey = findViewById(R.id.etAccApiKey)
+
+        loadLlmFieldsFromStore()
+        setupPermissionButtons()
+        setupPlanAControls()
+        setupLlmControls()
+    }
+
+    private fun loadLlmFieldsFromStore() {
+        val fast = configStore.loadFastProfile()
+        fastProtocol = fast.protocol
+        fastLabel = fast.label
+        etFastEndpoint.setText(fast.endpointUrl)
+        etFastModel.setText(fast.modelName)
+        etFastApiKey.setText(fast.apiKey)
+
+        val acc = configStore.loadAccurateProfile()
+        accProtocol = acc.protocol
+        accLabel = acc.label
+        cbAccurateEnabled.isChecked = acc.enabled
+        etAccEndpoint.setText(acc.endpointUrl)
+        etAccModel.setText(acc.modelName)
+        etAccApiKey.setText(acc.apiKey)
+    }
+
+    private fun setupPermissionButtons() {
+        findViewById<Button>(R.id.btnGrantOverlay).setOnClickListener {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        }
+
+        findViewById<Button>(R.id.btnGrantNotifications).setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                Toast.makeText(this, "Android 13 altı için bildirim izni otomatik aktif.", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         findViewById<Button>(R.id.btnOpenA11ySettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -98,27 +168,12 @@ class SetupActivity : AppCompatActivity() {
             AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_C_OCR)
         }
 
-        findViewById<Button>(R.id.btnGrantOverlay).setOnClickListener {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        }
-
-        findViewById<Button>(R.id.btnGrantNotifications).setOnClickListener {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                requestNotifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                Toast.makeText(this, "Android 13 altı için bildirim izni otomatik aktif.", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         findViewById<Button>(R.id.btnStartOverlay).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+            saveLlmProfiles()
             val targetPkg = etTargetPackage.text?.toString()?.trim().orEmpty()
             AssistantForegroundService.sendAction(
                 this,
@@ -138,6 +193,17 @@ class SetupActivity : AppCompatActivity() {
             tvServiceStatus.postDelayed({ refreshStatus() }, 150)
         }
 
+        findViewById<Button>(R.id.btnTestLatency).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_DUAL_HUD)
+            tvServiceStatus.postDelayed({ refreshStatus() }, 200)
+        }
+    }
+
+    private fun setupPlanAControls() {
         findViewById<Button>(R.id.btnStartVpn).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
@@ -180,18 +246,112 @@ class SetupActivity : AppCompatActivity() {
             AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_PLAN_A_TLS)
             tvVpnStatus.postDelayed({ refreshStatus() }, 300)
         }
+    }
 
-        findViewById<Button>(R.id.btnTestLatency).setOnClickListener {
+    private fun setupLlmControls() {
+        findViewById<Button>(R.id.btnFastPresetGroq).setOnClickListener {
+            val p = LlmModelProfile.groqFastPreset(etFastApiKey.text.toString())
+            applyFastPreset(p)
+        }
+        findViewById<Button>(R.id.btnFastPresetGemini).setOnClickListener {
+            val p = LlmModelProfile.geminiFastPreset(etFastApiKey.text.toString())
+            applyFastPreset(p)
+        }
+        findViewById<Button>(R.id.btnAccPresetGemini).setOnClickListener {
+            val p = LlmModelProfile.geminiAccuratePreset(etAccApiKey.text.toString())
+            applyAccPreset(p)
+        }
+        findViewById<Button>(R.id.btnAccPresetGroq70).setOnClickListener {
+            val p = LlmModelProfile.groqAccuratePreset(etAccApiKey.text.toString())
+            applyAccPreset(p)
+        }
+        findViewById<Button>(R.id.btnAccPresetOpenAi).setOnClickListener {
+            val p = LlmModelProfile.openAiAccuratePreset(etAccApiKey.text.toString())
+            applyAccPreset(p)
+        }
+
+        findViewById<Button>(R.id.btnSaveAndWarmLlm).setOnClickListener {
+            saveLlmProfiles()
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_WARM_LLM)
+            Toast.makeText(this, "LLM profilleri kaydedildi & TLS bağlantısı ısıtıldı.", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btnTestLiveLlmMcq).setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_DUAL_HUD)
-            tvServiceStatus.postDelayed({ refreshStatus() }, 200)
+            saveLlmProfiles()
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_LIVE_LLM, openEnded = false)
+        }
+
+        findViewById<Button>(R.id.btnTestLiveLlmOpen).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(this, "Önce Overlay iznini verin.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            saveLlmProfiles()
+            AssistantForegroundService.sendAction(this, AssistantForegroundService.ACTION_TEST_LIVE_LLM, openEnded = true)
         }
     }
 
+    private fun applyFastPreset(p: LlmModelProfile) {
+        fastProtocol = p.protocol
+        fastLabel = p.label
+        etFastEndpoint.setText(p.endpointUrl)
+        etFastModel.setText(p.modelName)
+    }
+
+    private fun applyAccPreset(p: LlmModelProfile) {
+        accProtocol = p.protocol
+        accLabel = p.label
+        cbAccurateEnabled.isChecked = true
+        etAccEndpoint.setText(p.endpointUrl)
+        etAccModel.setText(p.modelName)
+    }
+
+    private fun saveLlmProfiles() {
+        val fastUrl = etFastEndpoint.text.toString().trim()
+        val inferredFastProto = if (fastUrl.contains("generativelanguage.googleapis.com")) {
+            ApiProtocol.GEMINI_NATIVE
+        } else {
+            ApiProtocol.OPENAI_COMPATIBLE
+        }
+
+        configStore.saveProfile(
+            LlmModelProfile(
+                tier = LlmTier.FAST,
+                enabled = true,
+                label = fastLabel,
+                protocol = inferredFastProto,
+                endpointUrl = fastUrl,
+                modelName = etFastModel.text.toString().trim(),
+                apiKey = etFastApiKey.text.toString().trim()
+            )
+        )
+
+        val accUrl = etAccEndpoint.text.toString().trim()
+        val inferredAccProto = if (accUrl.contains("generativelanguage.googleapis.com")) {
+            ApiProtocol.GEMINI_NATIVE
+        } else {
+            ApiProtocol.OPENAI_COMPATIBLE
+        }
+
+        configStore.saveProfile(
+            LlmModelProfile(
+                tier = LlmTier.ACCURATE,
+                enabled = cbAccurateEnabled.isChecked,
+                label = accLabel,
+                protocol = inferredAccProto,
+                endpointUrl = accUrl,
+                modelName = etAccModel.text.toString().trim(),
+                apiKey = etAccApiKey.text.toString().trim()
+            )
+        )
+    }
+
     private fun startPlanAVpn() {
+        saveLlmProfiles()
         val targetPkg = etTargetPackage.text?.toString()?.trim().orEmpty()
         AssistantForegroundService.sendAction(
             this,
