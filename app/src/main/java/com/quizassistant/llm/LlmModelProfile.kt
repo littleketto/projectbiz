@@ -36,8 +36,8 @@ data class LlmModelProfile(
             enabled = true,
             label = "Gemini-Lite",
             protocol = ApiProtocol.GEMINI_NATIVE,
-            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:streamGenerateContent?alt=sse",
-            modelName = "gemini-2.5-flash-lite",
+            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+            modelName = "gemini-3.5-flash-lite",
             apiKey = apiKey
         )
 
@@ -46,8 +46,8 @@ data class LlmModelProfile(
             enabled = false,
             label = "Gemini-Flash",
             protocol = ApiProtocol.GEMINI_NATIVE,
-            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
-            modelName = "gemini-2.5-flash",
+            endpointUrl = "https://generativelanguage.googleapis.com/v1beta/models",
+            modelName = "gemini-3.8-flash",
             apiKey = apiKey
         )
 

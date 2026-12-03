@@ -258,16 +258,16 @@ class OkHttpLlmClient {
     }
 
     private fun buildGeminiStreamUrl(profile: LlmModelProfile): String {
-        val base = profile.endpointUrl.trim()
-        val withSse = if (base.contains("alt=sse")) base else {
-            val sep = if (base.contains("?")) "&" else "?"
-            "${base}${sep}alt=sse"
+        val model = profile.modelName.trim().removePrefix("models/")
+        val rawBase = profile.endpointUrl.trim()
+        // Always derive the active model path from profile.modelName so editing Model Name alone works
+        val baseModelsRoot = when {
+            rawBase.contains("/models/") -> rawBase.substringBefore("/models/") + "/models"
+            rawBase.endsWith("/models") -> rawBase
+            rawBase.isBlank() -> "https://generativelanguage.googleapis.com/v1beta/models"
+            else -> rawBase.trimEnd('/')
         }
-        return if (withSse.contains("key=")) {
-            withSse
-        } else {
-            "${withSse}&key=${profile.apiKey}"
-        }
+        return "$baseModelsRoot/$model:streamGenerateContent?alt=sse&key=${profile.apiKey}"
     }
 
     private fun extractTokenDelta(protocol: ApiProtocol, rawJson: String): String? {
