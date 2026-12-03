@@ -149,7 +149,25 @@ class ScreenReaderService : AccessibilityService() {
             }
 
             NodeTreeParser.ParseOutcome.Ignored -> {
-                // Non-question screen (menu, splash, etc.) — stay quiet and keep listening
+                // If an app (e.g. Unity/Flutter/custom canvas) repeatedly emits UI events with no readable
+                // question text, cascade to Plan C (OCR) instead of staying stuck in Plan B.
+                consecutiveEmptyReads++
+                if (consecutiveEmptyReads >= 2) {
+                    consecutiveEmptyReads = 0
+                    val parseMs = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1_000_000.0
+                    LatencyTracker.endTrace(
+                        traceId,
+                        "PLAN_B_FALLBACK",
+                        String.format(Locale.US, "pkg=%s reason=NO_READABLE_NODES(ignored_x2) parse=%.2fms", rootPkg, parseMs)
+                    )
+                    AccessibilityCaptureBus.emit(
+                        CaptureResult.FallbackRequired(
+                            fromSource = SourceType.PLAN_B_ACCESSIBILITY,
+                            reason = FallbackReason.NO_READABLE_NODES,
+                            elapsedMs = parseMs
+                        )
+                    )
+                }
             }
         }
     }
